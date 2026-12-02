@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Idempotent: Sonarr, Radarr and Lidarr tell Jellyfin to refresh its library after every import, upgrade,
+"""Idempotent: Sonarr and Radarr tell Jellyfin to refresh its library after every import, upgrade,
 rename or delete, so new things show up right away instead of at the next scheduled scan.
+Not Lidarr: its Jellyfin connection calls the old /mediabrowser/ API path, which Jellyfin 12 no longer serves (404).
+Music is picked up by Jellyfin's realtime monitor (on for every library).
 Reads keys from .env; prints no secrets. Run: python3 -I scripts/configure-jellyfin-refresh.py"""
 import json, os, urllib.error, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 env = dict(l.strip().split("=", 1) for l in open(f"{ROOT}/.env") if "=" in l and not l.startswith("#"))
 HOST = env["BIND_ADDR"]
-EVENTS = {"onReleaseImport", "onDownload", "onUpgrade", "onRename", "onTrackRetag", "onAlbumDelete", "onArtistDelete",
-          "onSeriesDelete", "onEpisodeFileDelete", "onMovieDelete", "onMovieFileDelete"}
+EVENTS = {"onDownload", "onUpgrade", "onRename", "onSeriesDelete", "onEpisodeFileDelete", "onMovieDelete", "onMovieFileDelete"}
 
 
 def call(url, key, method="GET", body=None):
@@ -19,7 +20,7 @@ def call(url, key, method="GET", body=None):
         return json.loads(t) if t else None
 
 
-for app, port, key, v in (("sonarr", 8989, "SONARR_API_KEY", "v3"), ("radarr", 7878, "RADARR_API_KEY", "v3"), ("lidarr", 8686, "LIDARR_API_KEY", "v1")):
+for app, port, key, v in (("sonarr", 8989, "SONARR_API_KEY", "v3"), ("radarr", 7878, "RADARR_API_KEY", "v3")):
     base = f"http://{HOST}:{port}/api/{v}/notification"
     k = env[key]
     if any(n["implementation"] == "MediaBrowser" for n in call(base, k)):

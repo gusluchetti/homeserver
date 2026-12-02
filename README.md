@@ -38,7 +38,7 @@ App settings that aren't in compose live in idempotent scripts under `media-stac
 | `configure-lidarr.py` | Lidarr: FLAC with MP3 320 fallback, albums + EPs, qBittorrent, Prowlarr |
 | `configure-qbittorrent.py` | seeding: *arr torrents removed at ratio 2.00 or 30 days (library copies are hardlinks); tag `keep` = never |
 | `configure-bazarr.py` | subtitles: anime gets Japanese + English, everything else English |
-| `configure-jellyfin-refresh.py` | Sonarr/Radarr/Lidarr refresh Jellyfin after every import |
+| `configure-jellyfin-refresh.py` | Sonarr/Radarr refresh Jellyfin after every import (music: Jellyfin's realtime monitor) |
 | `configure-soulseek.py` | Soularr: Lidarr's wanted albums searched on Soulseek, same FLAC/320 rule |
 | `configure-jellyfin-lyrics.py` | lyrics for all music (LrcLib plugin, saved as `.lrc` next to tracks, daily) |
 
