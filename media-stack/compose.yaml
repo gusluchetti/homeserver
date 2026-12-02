@@ -131,6 +131,29 @@ services:
     volumes:
       - ./config/recyclarr:/config
 
+  caddy:
+    <<: *common
+    container_name: caddy
+    build: ./caddy
+    image: media-caddy:2.11.9
+    dns: [1.1.1.1, 1.0.0.1]
+    environment:
+      TZ: ${TZ}
+      CF_DNS_TOKEN: ${CF_DNS_TOKEN}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data              # certificates + ACME account (Docker volume: root-owned, no host perms needed)
+      - caddy_config:/config
+    ports:
+      - ${TS_IP}:443:443          # Tailscale address only: reachable from your tailnet, not the LAN/internet
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  caddy_data:
+  caddy_config:
+
 networks:
   media:
     name: media

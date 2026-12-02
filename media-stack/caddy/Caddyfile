@@ -1,0 +1,34 @@
+# Private HTTPS names for the stack. DNS records point at this server's Tailscale IP only,
+# so only devices on the tailnet can connect. Certificates: Let's Encrypt via Cloudflare DNS-01.
+(secure) {
+	tls {
+		dns cloudflare {env.CF_DNS_TOKEN}
+		resolvers 1.1.1.1
+	}
+	header Strict-Transport-Security "max-age=31536000"
+}
+
+jellyfin.home.luchetti.dev {
+	import secure
+	reverse_proxy jellyfin:8096
+}
+seerr.home.luchetti.dev {
+	import secure
+	reverse_proxy seerr:5055
+}
+sonarr.home.luchetti.dev {
+	import secure
+	reverse_proxy sonarr:8989
+}
+radarr.home.luchetti.dev {
+	import secure
+	reverse_proxy radarr:7878
+}
+prowlarr.home.luchetti.dev {
+	import secure
+	reverse_proxy prowlarr:9696
+}
+qbit.home.luchetti.dev {
+	import secure
+	reverse_proxy qbittorrent:8081
+}

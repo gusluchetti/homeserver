@@ -6,6 +6,13 @@
 - Recyclarr sync now: `docker compose run --rm recyclarr sync` (v8: guide-backed `trash_id` profiles, see config/recyclarr/recyclarr.yml).
 - Re-link Seerr to Sonarr/Radarr (idempotent): `python3 -I scripts/configure-seerr.py`.
 
+## Private HTTPS names (Caddy, tailnet only)
+- `https://{jellyfin,seerr,sonarr,radarr,prowlarr,qbit}.home.luchetti.dev` -> DNS A records (Cloudflare, DNS-only) point at the server's Tailscale IP (`TS_IP`), so only tailnet devices connect.
+- Caddy (`caddy/`) listens on `${TS_IP}:443`, gets Let's Encrypt certs via Cloudflare DNS-01 using `CF_DNS_TOKEN` (Zone DNS Edit on luchetti.dev only). Certs live in the `media_caddy_data` volume.
+- The previous `tailscale serve` rule on 443 (-> 127.0.0.1:18789) was moved to port 8444: `https://arch-temk2.taild0b9e4.ts.net:8444`.
+- Add a service: add a DNS A record `<name>.home.luchetti.dev` -> TS_IP and a block in `caddy/Caddyfile`, then `docker compose restart caddy`.
+- Rotate the DNS token: create a new one, update `.env`, `docker compose up -d caddy`, delete the old token in Cloudflare.
+
 ## UI-only steps still open
 - Prowlarr: Settings -> General -> Authentication = Forms (currently Basic).
 - Seerr: Settings -> Jellyfin -> sync libraries and enable "Anime Movies"; set notifications.
