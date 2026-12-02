@@ -46,6 +46,16 @@ export function createApp({ config, db, provider, backends, now }: AppOptions): 
   const base = config.publicBaseUrl;
   const mcpUrl = new URL("/mcp", base);
 
+  // Minimal access log: method, path (never the query string, which carries OAuth codes/state), status, duration.
+  app.use((req, res, next) => {
+    const t0 = performance.now();
+    res.on("finish", () => {
+      if (req.path === "/healthz") return;
+      console.log(`${new Date().toISOString()} ${req.method} ${req.path} ${res.statusCode} ${Math.round(performance.now() - t0)}ms`);
+    });
+    next();
+  });
+
   app.get("/healthz", (_req, res) => void res.json({ ok: true }));
 
   app.use(

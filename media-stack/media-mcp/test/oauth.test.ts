@@ -210,6 +210,13 @@ describe("authorization code flow", () => {
     expect(raw.headers.get("cache-control")).toBe("no-store");
   });
 
+  test("pressing Enter in the passphrase box approves: Approve is the first submit button in the form", async () => {
+    const reg = await register();
+    const a = await startAuthorize(reg.body.client_id, pkce().challenge);
+    const buttons = [...a.html.matchAll(/<button[^>]*type="submit"[^>]*value="(\w+)"/g)].map((m) => m[1]);
+    expect(buttons).toEqual(["approve", "deny"]); // browsers use the first one for implicit (Enter) submission
+  });
+
   test("an authorize request for an unregistered redirect is not shown a form", async () => {
     const reg = await register();
     const a = await startAuthorize(reg.body.client_id, pkce().challenge, "https://evil.example/cb");

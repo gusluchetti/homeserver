@@ -362,7 +362,7 @@ body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--
 main{width:min(26rem,calc(100vw - 2rem));background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1.5rem}
 h1{font-size:1.2rem;margin:0 0 .5rem}p{margin:.4rem 0}.host{font-weight:600;word-break:break-all}
 input{width:100%;box-sizing:border-box;padding:.7rem;margin:.8rem 0;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font:inherit}
-.row{display:flex;gap:.6rem}button{flex:1;padding:.7rem;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit;cursor:pointer}
+.row{display:flex;flex-direction:row-reverse;gap:.6rem}button{flex:1;padding:.7rem;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit;cursor:pointer}
 button.ok{background:var(--accent);border-color:var(--accent);color:#fff}.err{color:var(--err)}
 </style></head><body><main>
 <h1>Connect to your media server</h1>
@@ -373,7 +373,7 @@ ${o.error ? `<p class="err" role="alert">${esc(o.error)}</p>` : ""}
 <input type="hidden" name="pending" value="${esc(o.pendingId)}">
 <label for="p">Passphrase</label>
 <input id="p" name="passphrase" type="password" autocomplete="current-password" maxlength="256" autofocus>
-<div class="row"><button type="submit" name="action" value="deny">Cancel</button><button class="ok" type="submit" name="action" value="approve">Approve</button></div>
+<div class="row"><button class="ok" type="submit" name="action" value="approve">Approve</button><button type="submit" name="action" value="deny" formnovalidate>Cancel</button></div>
 </form></main></body></html>`;
 }
 
