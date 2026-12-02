@@ -141,7 +141,6 @@ services:
     container_name: bazarr
     healthcheck: { <<: *hc, test: ["CMD", "curl", "-sS", "-o", "/dev/null", "http://localhost:6767/"] }
     image: lscr.io/linuxserver/bazarr:v1.5.0-ls284
-    profiles: [subtitles]                # optional: docker compose --profile subtitles up -d
     environment: *lsio-env
     volumes:
       - ${APPDATA}/bazarr:/config
@@ -205,6 +204,8 @@ services:
       JELLYFIN_API_KEY: ${JELLYFIN_API_KEY}
       LIDARR_URL: http://lidarr:8686
       LIDARR_API_KEY: ${LIDARR_API_KEY}
+      PROWLARR_URL: http://prowlarr:9696          # music search under an artist's former name only
+      PROWLARR_API_KEY: ${PROWLARR_API_KEY}
       HOMESTATS_URL: http://homestats:8790
       HOMESTATS_TOKEN: ${HOMESTATS_TOKEN}
       MCP_PASSPHRASE_HASH: ${MCP_PASSPHRASE_HASH}

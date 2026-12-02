@@ -452,8 +452,13 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
         if (!r) return { summary: `No album with id ${args.albumId} was found. Use search_music first.`, data: { error: "not_found" }, status: "refused" };
         const label = `${r.artist} - ${r.title}`;
         if (r.action === "already_downloaded") return { summary: `${label} is already in the library. Nothing to do.`, data: { ...r }, status: "refused" };
+        const renamed = r.formerName
+          ? r.pushedRelease
+            ? ` ${r.artist} was formerly ${r.formerName}; found and sent "${r.pushedRelease}".`
+            : ` ${r.artist} was formerly ${r.formerName}; no FLAC/320 release found under that name either, Lidarr keeps looking.`
+          : "";
         return {
-          summary: `Requested ${label}; Lidarr is searching for it now.`,
+          summary: `Requested ${label}; Lidarr is searching for it now.${renamed}`,
           data: { ...r, usedToday: used + 1, dailyLimit: deps.dailyRequestLimit },
         };
       }),

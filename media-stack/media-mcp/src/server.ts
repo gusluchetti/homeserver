@@ -8,6 +8,7 @@ import { RadarrClient, SonarrClient } from "./clients/arr.js";
 import { HomestatsClient } from "./clients/homestats.js";
 import { JellyfinClient } from "./clients/jellyfin.js";
 import { LidarrClient } from "./clients/lidarr.js";
+import { ProwlarrClient } from "./clients/prowlarr.js";
 import { SeerrClient } from "./clients/seerr.js";
 import type { FetchLike } from "./clients/http.js";
 import type { Config } from "./config.js";
@@ -31,7 +32,7 @@ export function createBackends(config: Config, fetchImpl?: FetchLike): Backends 
     seerr: new SeerrClient(o(config.seerr)),
     sonarr: new SonarrClient(o(config.sonarr)),
     radarr: new RadarrClient(o(config.radarr)),
-    lidarr: new LidarrClient(o(config.lidarr)),
+    lidarr: new LidarrClient(o(config.lidarr), new ProwlarrClient(o(config.prowlarr))),
     jellyfin: new JellyfinClient(o(config.jellyfin), config.jellyfinUser),
     homestats: new HomestatsClient(o(config.homestats)),
   };

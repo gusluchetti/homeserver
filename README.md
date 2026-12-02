@@ -8,7 +8,7 @@ connector and weekly stats email) and an
 
 | path | what's in it |
 | --- | --- |
-| `media-stack/` | media stack (compose project `media`): Jellyfin, Seerr, Sonarr, Radarr, Lidarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr (optional), Recyclarr, Caddy, cloudflared, `media-mcp` (Claude connector), `homestats` (metrics, weekly email, alerts) + `socket-proxy` (read-only Docker API for homestats) |
+| `media-stack/` | media stack (compose project `media`): Jellyfin, Seerr, Sonarr, Radarr, Lidarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr, Recyclarr, Caddy, cloudflared, `media-mcp` (Claude connector), `homestats` (metrics, weekly email, alerts) + `socket-proxy` (read-only Docker API for homestats) |
 | `asf/` | ArchiSteamFarm (card idling) |
 
 Day-to-day operation of the media stack (updates, library layout, quality profiles, connector, stats,
@@ -19,7 +19,7 @@ GPU transcoding) is in [`media-stack/RUNBOOK.md`](media-stack/RUNBOOK.md).
 Each stack is started on its own:
 
 ```bash
-cd media-stack && docker compose up -d            # add --profile subtitles for Bazarr
+cd media-stack && docker compose up -d
 docker compose -f asf/docker-compose.yaml up -d
 ```
 

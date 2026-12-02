@@ -1,11 +1,11 @@
 # RUNBOOK
 
 ## Operate
-- Start/refresh: `docker compose up -d` (from this folder). Optional subtitles: `--profile subtitles`.
+- Start/refresh: `docker compose up -d` (from this folder).
 - Update an app: change its pinned tag in `compose.yaml`, `docker compose pull <svc> && docker compose up -d <svc>`. Bump one at a time; DB migrations are one-way.
 - Recyclarr (v9 runs as a server; daily sync 03:00 set in `config/recyclarr/settings.yml`): sync now with `docker compose exec recyclarr recyclarr sync` (add `--preview` for a dry run). Profiles via `trash_id`, TRaSH naming (Jellyfin variants: `[tvdbid-…]` series folders, `[tmdbid-…]` movie folders) in `config/recyclarr/recyclarr.yml`. Uses 1.1.1.1 DNS (ISP DNS times out on github.com).
 - Re-link Seerr to Sonarr/Radarr (idempotent): `python3 -I scripts/configure-anime-tags.py && python3 -I scripts/configure-seerr.py`.
-- Other idempotent setup scripts (read keys from `.env` / app configs, print no secrets): `scripts/block-dubs-anime.py` (custom format "Anime: Foreign dub (blocked)", -10000 in the anime profiles), `scripts/configure-lidarr.py` (see Music).
+- Other idempotent setup scripts (read keys from `.env` / app configs, print no secrets): `scripts/block-dubs-anime.py` (custom format "Anime: Foreign dub (blocked)", -10000 in the anime profiles), `scripts/configure-lidarr.py` (see Music), `scripts/configure-bazarr.py` (see Subtitles), `scripts/configure-qbittorrent.py` (see Torrents).
 - Health: every container has a health check (`docker ps` shows healthy/unhealthy); homestats emails when one stays unhealthy 10+ min.
 
 ## Library layout (anime is a tag, not a folder)
@@ -20,11 +20,23 @@
 - Never below 720p; 2160p > 1080p > 720p, so a search grabs the best available. Upgrades stop at 1080p (disk); set `until_quality: 2160p` for 4K upgrades. No 4K remuxes; DV without HDR fallback scored -10000. Anime profiles also score Spanish/Portuguese-dub-only releases -10000 (`block-dubs-anime.py`; Recyclarr leaves that score alone via `reset_unmatched_scores.except`).
 - After editing the YAML: `docker compose restart recyclarr` (the v9 server reads the config at start), then `docker compose exec recyclarr recyclarr sync --preview`, then without `--preview`.
 
+## Subtitles (Bazarr)
+- One rule only: anime (Sonarr/Radarr tag `anime`) gets Japanese + English subtitles; everything else gets English. `python3 -I scripts/configure-bazarr.py` (idempotent) sets the two language profiles (`English`; `Anime (Japanese + English)` linked to the tag), English as default for series and movies, connects Sonarr and Radarr, assigns the profiles to existing titles and starts a search.
+- Providers: Jimaku (Japanese anime subtitles; API key set in the Bazarr UI), Gestdown, TVsubtitles, Podnapisi, YIFY Subtitles, and embedded subtitles (an English track inside the file counts).
+- UI: `BIND_ADDR:6767`. Bazarr has no login set: set one under Settings -> General -> Security if you want it.
+- Sonarr/Radarr do not import subtitle files that come with releases (Import Extra Files off); Bazarr is the only source.
+
+## Torrents (qBittorrent)
+- Categories `sonarr`, `radarr`, `lidarr`: a torrent is removed with its files when it reaches ratio 2.00 or 30 days of seeding, whichever comes first. The library copy stays (imports are hardlinks), so this only frees the extra copy.
+- Torrents without those categories (added by hand) only stop at ratio 2.00 and are never deleted.
+- Tag `keep` (plus per-torrent limits set to unlimited) marks torrents to keep that are not part of the media library, e.g. the Sims 4 repack.
+- Rules live in `scripts/configure-qbittorrent.py` (idempotent). To exempt a torrent: tag it `keep` and re-run the script (it removes the limits of every `keep` torrent).
+
 ## Music (Lidarr)
 - `https://lidarr.home.luchetti.dev` (or `BIND_ADDR:8686`). On first visit Lidarr asks you to set its login (Forms).
 - `python3 -I scripts/configure-lidarr.py` (idempotent) sets: quality profile `Lossless + 320` (FLAC preferred, MP3/AAC 320 or V0 accepted, upgrades stop at lossless), metadata profile `Albums + EPs` (official studio albums and EPs), root folder `/data/media/music` (new artists: monitor existing albums only, no new releases), qBittorrent client with category `lidarr` -> `/data/torrents/lidarr` (reuses the login stored in Sonarr), hardlinks + track renaming, and the Lidarr app in Prowlarr (indexer sync).
 - Existing albums were matched in place (folders like `Artist - Album` were not moved or renamed). Only albums complete on disk are monitored; nothing else is wanted. Soundtracks Lidarr could not match stay unmanaged but still play in Jellyfin.
-- Requests: through Claude (`search_music` -> `request_album`, one album at a time, never a whole discography) or the Lidarr UI. Seerr has no music.
+- Requests: through Claude (`search_music` -> `request_album`, one album at a time, never a whole discography) or the Lidarr UI. Seerr has no music. A requested album's artist is monitored with new releases off, so only that album is wanted. Search understands renamed artists ("Kanye West Graduation" finds Ye's album). Lidarr itself searches indexers with the current MusicBrainz name, which finds nothing for renamed artists (releases still say "Kanye West"); for artists listed as "formerly X", `request_album` also searches Prowlarr under the former name and pushes the best FLAC (else 320/V0) release to Lidarr for that album.
 
 ## Private HTTPS names (Caddy, tailnet only)
 - `https://{jellyfin,seerr,sonarr,radarr,lidarr,prowlarr,qbit}.home.luchetti.dev` -> DNS A records (Cloudflare, DNS-only) point at the server's Tailscale IP (`TS_IP`), so only tailnet devices connect.

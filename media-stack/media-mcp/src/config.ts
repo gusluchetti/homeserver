@@ -15,6 +15,7 @@ export interface Config {
   radarr: ServiceConfig;
   jellyfin: ServiceConfig;
   lidarr: ServiceConfig;
+  prowlarr: ServiceConfig;
   homestats: ServiceConfig;
   /** Jellyfin user for next_up / mark_watched (default: first administrator). */
   jellyfinUser?: string;
@@ -34,6 +35,8 @@ const REQUIRED = [
   "JELLYFIN_API_KEY",
   "LIDARR_URL",
   "LIDARR_API_KEY",
+  "PROWLARR_URL",
+  "PROWLARR_API_KEY",
   "HOMESTATS_URL",
   "HOMESTATS_TOKEN",
   "MCP_PASSPHRASE_HASH",
@@ -61,6 +64,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     radarr: { url: get("RADARR_URL"), apiKey: get("RADARR_API_KEY") },
     jellyfin: { url: get("JELLYFIN_URL"), apiKey: get("JELLYFIN_API_KEY") },
     lidarr: { url: get("LIDARR_URL"), apiKey: get("LIDARR_API_KEY") },
+    prowlarr: { url: get("PROWLARR_URL"), apiKey: get("PROWLARR_API_KEY") },
     homestats: { url: get("HOMESTATS_URL"), apiKey: get("HOMESTATS_TOKEN") },
     jellyfinUser: env.JELLYFIN_USER?.trim() || undefined,
     passphraseHash: get("MCP_PASSPHRASE_HASH"),

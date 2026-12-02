@@ -418,7 +418,14 @@ describe("music", () => {
   test("request_album adds only that album, artist unmonitored for the rest", async () => {
     const { deps, lidarrF } = setup({
       lidarr: {
-        "GET /api/v1/album": [],
+        "GET /api/v1/album": (() => {
+          let n = 0; // first call: not in library yet; after POST: added (unmonitored, as Lidarr does with monitor "none")
+          return () => (n++ === 0 ? [] : [{ id: 99, artistId: 12, foreignAlbumId: DISCOVERY, title: "Discovery", monitored: false }]);
+        })(),
+        "GET /api/v1/artist/12": { id: 12, artistName: "Daft Punk", monitored: false, monitorNewItems: "none" },
+        "PUT /api/v1/artist/12": {},
+        "PUT /api/v1/album/monitor": {},
+        "POST /api/v1/command": {},
         "GET /api/v1/album/lookup": (u: URL) => (u.searchParams.get("term") === `lidarr:${DISCOVERY}` ? [lookup[2]] : []),
         "GET /api/v1/qualityprofile": [{ id: 1, name: "Any" }, { id: 4, name: "Lossless + 320" }],
         "GET /api/v1/metadataprofile": [{ id: 1, name: "Standard" }, { id: 3, name: "Albums + EPs" }],
@@ -429,11 +436,14 @@ describe("music", () => {
     const { call } = await connect(deps);
     const r = await call("request_album", { albumId: DISCOVERY });
     expect(r.summary).toBe("Requested Daft Punk - Discovery; Lidarr is searching for it now.");
-    const post = lidarrF.calls.find((c) => c.method === "POST")!;
+    const post = lidarrF.calls.find((c) => c.method === "POST" && c.path === "/api/v1/album")!;
+    expect(lidarrF.calls.find((c) => c.path === "/api/v1/artist/12" && c.method === "PUT")?.body).toMatchObject({ monitored: true, monitorNewItems: "none" });
+    expect(lidarrF.calls.find((c) => c.path === "/api/v1/album/monitor")?.body).toEqual({ albumIds: [99], monitored: true });
+    expect(lidarrF.calls.find((c) => c.path === "/api/v1/command")?.body).toEqual({ name: "AlbumSearch", albumIds: [99] });
     expect(post.body).toMatchObject({
       foreignAlbumId: DISCOVERY,
       monitored: true,
-      addOptions: { searchForNewAlbum: true },
+      addOptions: { searchForNewAlbum: false },
       artist: { qualityProfileId: 4, metadataProfileId: 3, rootFolderPath: "/data/media/music", monitorNewItems: "none", addOptions: { monitor: "none", searchForMissingAlbums: false } },
     });
   });
@@ -441,7 +451,8 @@ describe("music", () => {
   test("request_album on a known, unmonitored album monitors and searches it", async () => {
     const { deps, lidarrF } = setup({
       lidarr: {
-        "GET /api/v1/album": [{ id: 7, foreignAlbumId: DISCOVERY, title: "Discovery", monitored: false, artist: { artistName: "Daft Punk" }, statistics: { trackFileCount: 0, totalTrackCount: 14 } }],
+        "GET /api/v1/album": [{ id: 7, artistId: 3, foreignAlbumId: DISCOVERY, title: "Discovery", monitored: false, artist: { artistName: "Daft Punk" }, statistics: { trackFileCount: 0, totalTrackCount: 14 } }],
+        "GET /api/v1/artist/3": { id: 3, monitored: true, monitorNewItems: "none" },
         "PUT /api/v1/album/monitor": {},
         "POST /api/v1/command": {},
       },
@@ -619,5 +630,60 @@ describe("server stats", () => {
     expect(hsF.calls[0]?.headers.Authorization).toBe("Bearer k");
     const disk = await call("disk_usage");
     expect(disk.summary).toBe("164 GB free of 459 GB (35.7%). Growing 12 GB/week, full in ~13.7 weeks. Folders: tv 135 GB.");
+  });
+});
+
+describe("music search aliases", () => {
+  test("artist renamed on MusicBrainz (Kanye West -> Ye) is found via artist lookup", async () => {
+    const ye = { artistName: "Ye", foreignArtistId: "ye-id" };
+    const { deps } = setup({
+      lidarr: {
+        "GET /api/v1/album": [],
+        "GET /api/v1/album/lookup": (u: URL) =>
+          u.searchParams.get("term")?.toLowerCase() === "graduation"
+            ? [
+                { title: "Graduation", foreignAlbumId: "asap", albumType: "Album", secondaryTypes: [], releaseDate: "1990", artist: { artistName: "A.S.A.P.", foreignArtistId: "asap-id" } },
+                { title: "Graduation", foreignAlbumId: "grad", albumType: "Album", secondaryTypes: [], releaseDate: "2007-09-11", artist: ye },
+              ]
+            : [{ title: "Kanye West", foreignAlbumId: "atm", albumType: "Single", secondaryTypes: [], releaseDate: "2014", artist: { artistName: "Atmosphere", foreignArtistId: "atm-id" } }],
+        "GET /api/v1/artist/lookup": (u: URL) => (u.searchParams.get("term") === "Kanye West" ? [{ artistName: "Kanye West Tribute Band", foreignArtistId: "t" }, { ...ye, disambiguation: "formerly Kanye West" }] : []),
+      },
+    });
+    const { call } = await connect(deps);
+    const r = await call("search_music", { query: "Kanye West Graduation" });
+    expect(r.data.results[0]).toMatchObject({ albumId: "grad", artist: "Ye", title: "Graduation", year: 2007 });
+  });
+});
+
+describe("renamed artists", () => {
+  test("formerName and pickRelease", async () => {
+    const { formerName, pickRelease } = await import("../src/clients/lidarr.js");
+    expect(formerName("formerly Kanye West")).toBe("Kanye West");
+    expect(formerName("US rapper")).toBeNull();
+    const rel = (title: string, seeders: number) => ({ title, seeders, size: 1, indexer: "x", magnetUrl: "magnet:?", downloadUrl: null, publishDate: null });
+    expect(pickRelease([rel("Kanye West - Graduation (2007 MP3@320kbps)", 30), rel("Kanye West - Graduation [FLAC]", 4), rel("Kanye West - Graduation 128", 99)], "Graduation")?.title).toBe("Kanye West - Graduation [FLAC]");
+    expect(pickRelease([rel("Kanye West - Graduation 192kbps", 10)], "Graduation")).toBeNull();
+  });
+
+  test("request_album pushes a release found under the former name", async () => {
+    const { ProwlarrClient } = await import("../src/clients/prowlarr.js");
+    const { deps } = setup();
+    const prowlarrF = mockFetch({
+      "GET /api/v1/search": [{ title: "Kanye West - Graduation (Japanese Edition - 2007) [Lossless/FLAC", seeders: 14, size: 396e6, indexer: "The Pirate Bay", magnetUrl: "magnet:?xt=1" }],
+    });
+    const { LidarrClient } = await import("../src/clients/lidarr.js");
+    const lidarrF = mockFetch({
+      "GET /api/v1/album": [{ id: 65, artistId: 9, foreignAlbumId: "f3a1c1a2-0000-4000-8000-000000000000", title: "Graduation", monitored: false, artist: { artistName: "Ye" }, statistics: { trackFileCount: 0, totalTrackCount: 15 } }],
+      "GET /api/v1/artist/9": { id: 9, artistName: "Ye", disambiguation: "formerly Kanye West", monitored: true, monitorNewItems: "none" },
+      "PUT /api/v1/album/monitor": {},
+      "POST /api/v1/command": {},
+      "POST /api/v1/release/push": [{ approved: true }],
+    });
+    deps.lidarr = new LidarrClient({ baseUrl: "http://x", apiKey: "k", fetch: lidarrF }, new ProwlarrClient({ baseUrl: "http://p", apiKey: "k", fetch: prowlarrF }));
+    const { call } = await connect(deps);
+    const r = await call("request_album", { albumId: "f3a1c1a2-0000-4000-8000-000000000000" });
+    expect(r.summary).toContain('Ye was formerly Kanye West; found and sent "Kanye West - Graduation (Japanese Edition - 2007) [Lossless/FLAC".');
+    expect(prowlarrF.calls[0]?.query).toMatchObject({ query: "Kanye West Graduation", categories: "3000" });
+    expect(lidarrF.calls.find((c) => c.path === "/api/v1/release/push")?.body).toMatchObject({ albumId: 65, magnetUrl: "magnet:?xt=1", protocol: "torrent" });
   });
 });
