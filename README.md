@@ -11,9 +11,6 @@ connector and weekly stats email) and an
 | `media-stack/` | media stack (compose project `media`): Jellyfin, Seerr, Sonarr, Radarr, Lidarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr, Recyclarr, Caddy, cloudflared, `media-mcp` (Claude connector), `homestats` (metrics, weekly email, alerts) + `socket-proxy` (read-only Docker API for homestats) |
 | `asf/` | ArchiSteamFarm (card idling) |
 
-Day-to-day operation of the media stack (updates, library layout, quality profiles, connector, stats,
-GPU transcoding) is in [`media-stack/RUNBOOK.md`](media-stack/RUNBOOK.md).
-
 ## running
 
 Each stack is started on its own:
