@@ -296,7 +296,7 @@ services:
     <<: *common
     container_name: homestats
     build: ./homestats
-    image: homestats:0.1.1
+    image: homestats:0.1.2
     user: "${PUID}:${PGID}"
     networks: [media, dockerapi]
     dns: [1.1.1.1, 1.0.0.1]
@@ -369,7 +369,7 @@ services:
     <<: *common
     container_name: digest
     build: ./digest
-    image: digest:0.1.1
+    image: digest:0.1.2
     dns: [1.1.1.1, 1.0.0.1]           # the default DNS blocks some feeds (hltv.org)
     user: "${PUID}:${PGID}"
     environment:

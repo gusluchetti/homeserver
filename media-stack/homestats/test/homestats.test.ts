@@ -183,7 +183,7 @@ describe("monitor", () => {
     const weekly = sent.filter((s) => s.subject.includes("Weekly"));
     expect(weekly).toHaveLength(1);
     expect(weekly[0]?.subject).toBe("[homeserver] Weekly report 2026-11-30 to 2026-12-06");
-    expect(weekly[0]?.html).toContain("Home server");
+    expect(weekly[0]?.html).toContain("home server");
   });
 });
 
