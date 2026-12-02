@@ -215,6 +215,60 @@ services:
     # Remotely managed tunnel "media": its only route is media-mcp.luchetti.dev -> http://media-mcp:8787.
     # (The donguri tunnel is separate and untouched.)
 
+  # ── Stats, weekly email, alerts ───────────────────────────────────────────
+  socket-proxy:
+    <<: *common
+    container_name: socket-proxy
+    image: lscr.io/linuxserver/socket-proxy:3.4.9
+    networks: [dockerapi]               # internal-only network: just homestats can reach it
+    environment:
+      CONTAINERS: "1"                   # GET /containers/* (list, stats) only; every POST/exec/etc. is denied
+      POST: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    read_only: true
+    tmpfs: [/run]
+    healthcheck: { <<: *hc, test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:2375/_ping | grep -q OK"] }
+
+  homestats:
+    <<: *common
+    container_name: homestats
+    build: ./homestats
+    image: homestats:0.1.0
+    user: "${PUID}:${PGID}"
+    networks: [media, dockerapi]
+    dns: [1.1.1.1, 1.0.0.1]
+    environment:
+      TZ: ${TZ}
+      PORT: "8790"
+      STATE_DIR: /state
+      DATA_DIR: /data
+      DOCKER_URL: http://socket-proxy:2375
+      COMPOSE_PROJECT: media
+      HOMESTATS_TOKEN: ${HOMESTATS_TOKEN}
+      JELLYFIN_URL: http://jellyfin:8096
+      JELLYFIN_API_KEY: ${JELLYFIN_API_KEY}
+      SEERR_URL: http://seerr:5055
+      SEERR_API_KEY: ${SEERR_API_KEY}
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      REPORT_FROM: ${REPORT_FROM}
+      REPORT_TO: ${REPORT_TO}
+      REPORT_WEEKDAY: "1"               # Monday
+      REPORT_HOUR: "8"
+      ALERT_DOWN_MINUTES: "10"
+      ALERT_DISK_FREE_PCT: "10"
+    volumes:
+      - ${APPDATA}/homestats:/state     # SQLite: samples, rollups, events
+      - ${DATA_ROOT}:/data:ro           # disk usage + folder sizes
+    devices:
+      - nvidia.com/gpu=all              # nvidia-smi for GPU utilisation/temperature
+    depends_on: [socket-proxy]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # No published port: media-mcp reads stats over the media network (bearer token).
+
 volumes:
   caddy_data:
   caddy_config:
@@ -222,3 +276,6 @@ volumes:
 networks:
   media:
     name: media
+  dockerapi:
+    name: dockerapi
+    internal: true                      # no internet, no other containers: homestats <-> socket-proxy only

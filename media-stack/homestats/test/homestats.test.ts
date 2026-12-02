@@ -1,0 +1,244 @@
+import { describe, expect, test } from "bun:test";
+import { DockerCollector, isUp, parseHealth, type ContainerSample } from "../src/collect/docker.js";
+import { cpuPercent, parseMeminfo, parseNvidiaSmi, parseProcStat, type HostSample } from "../src/collect/host.js";
+import { parseSessions, type Play } from "../src/collect/media.js";
+import { Monitor, type Sources } from "../src/collector.js";
+import { openDb } from "../src/db.js";
+import type { Mail } from "../src/mail.js";
+import { renderHtml, renderText } from "../src/render.js";
+import { buildReport } from "../src/report.js";
+import { createHandler } from "../src/server.js";
+import { dayRange, localToUtc, previousWeek } from "../src/time.js";
+
+const TZ = "America/Sao_Paulo";
+
+describe("time", () => {
+  test("local day ranges in São Paulo (UTC-3)", () => {
+    const { start, end } = dayRange(TZ, "2026-12-01");
+    expect(new Date(start * 1000).toISOString()).toBe("2026-12-01T03:00:00.000Z");
+    expect(end - start).toBe(86400);
+    expect(localToUtc(TZ, 2026, 12, 7, 8)).toBe(Date.parse("2026-12-07T11:00:00Z") / 1000);
+  });
+  test("previous week is Monday..Sunday", () => {
+    // Wednesday 2026-12-02
+    expect(previousWeek(TZ, Date.parse("2026-12-02T15:00:00Z") / 1000)).toEqual({ from: "2026-11-23", to: "2026-11-29" });
+    // Monday 2026-12-07 09:00 local
+    expect(previousWeek(TZ, Date.parse("2026-12-07T12:00:00Z") / 1000)).toEqual({ from: "2026-11-30", to: "2026-12-06" });
+  });
+  test("rejects bad dates", () => {
+    expect(() => dayRange(TZ, "2026-02-30")).toThrow("invalid date");
+    expect(() => dayRange(TZ, "yesterday")).toThrow("invalid date");
+  });
+});
+
+describe("host parsing", () => {
+  test("proc stat, cpu %, meminfo, nvidia-smi", () => {
+    const a = parseProcStat("cpu  100 0 100 800 0 0 0 0 0 0\ncpu0 1 1 1 1\nbtime 1764600000\n");
+    const b = parseProcStat("cpu  150 0 150 900 0 0 0 0 0 0\n");
+    expect(a.bootTs).toBe(1764600000);
+    expect(cpuPercent(a.cpu, b.cpu)).toBe(50);
+    expect(cpuPercent(null, b.cpu)).toBeNull();
+    expect(parseMeminfo("MemTotal:       16000 kB\nMemFree: 1 kB\nMemAvailable:    4000 kB\n")).toEqual({ used: 12000 * 1024, total: 16000 * 1024 });
+    expect(parseNvidiaSmi("7, 512, 61, 10.57\n")).toEqual({ gpuUtil: 7, gpuMemMb: 512, gpuTemp: 61, gpuPower: 10.57 });
+    expect(parseNvidiaSmi("[N/A], 1, 2, 3")).toBeNull();
+    expect(parseNvidiaSmi("5, 100, 50, [N/A]")?.gpuPower).toBeNull();
+  });
+});
+
+describe("docker", () => {
+  test("health parsing", () => {
+    expect(parseHealth("Up 3 minutes (healthy)")).toBe("healthy");
+    expect(parseHealth("Up 1 second (health: starting)")).toBe("starting");
+    expect(parseHealth("Up 2 hours")).toBeNull();
+    expect(isUp("running", "unhealthy")).toBe(false);
+    expect(isUp("running", "starting")).toBe(true);
+    expect(isUp("exited", null)).toBe(false);
+  });
+  test("cpu and network from deltas between samples", async () => {
+    let n = 0;
+    const f = (async (input: string | URL | Request) => {
+      const u = String(input);
+      if (u.includes("/containers/json")) {
+        expect(decodeURIComponent(u)).toContain('com.docker.compose.project=media');
+        return Response.json([
+          { Id: "a", Names: ["/jellyfin"], State: "running", Status: "Up 1 hour (healthy)" },
+          { Id: "b", Names: ["/bazarr"], State: "exited", Status: "Exited (0) 1 hour ago" },
+        ]);
+      }
+      n += 1;
+      return Response.json({
+        cpu_stats: { cpu_usage: { total_usage: n * 1000 }, system_cpu_usage: n * 10000 },
+        memory_stats: { usage: 300e6, stats: { inactive_file: 100e6 } },
+        networks: { eth0: { rx_bytes: n * 500, tx_bytes: n * 50 } },
+      });
+    }) as any;
+    const d = new DockerCollector("http://proxy:2375", "media", f);
+    const first = await d.sample();
+    expect(first.find((c) => c.name === "jellyfin")).toMatchObject({ up: true, cpu: null, mem: 200e6, rx: null });
+    expect(first.find((c) => c.name === "bazarr")).toMatchObject({ up: false, state: "exited" });
+    const second = await d.sample();
+    expect(second.find((c) => c.name === "jellyfin")).toMatchObject({ cpu: 10, rx: 500, tx: 50 });
+  });
+});
+
+describe("jellyfin sessions", () => {
+  test("plays with method", () => {
+    const plays = parseSessions([
+      { UserName: "temakii", DeviceName: "TV", Client: "Android TV", PlayState: { PlayMethod: "Transcode", IsPaused: false }, TranscodingInfo: { HardwareAccelerationType: "nvenc" }, NowPlayingItem: { Id: "e1", Type: "Episode", Name: "Ep", SeriesName: "Frieren", ParentIndexNumber: 1, IndexNumber: 3 } },
+      { UserName: "temakii", DeviceName: "PC", Client: "Web", PlayState: { PlayMethod: "DirectPlay", IsPaused: true }, NowPlayingItem: { Id: "m1", Type: "Movie", Name: "Perfect Days" } },
+      { UserName: "idle", DeviceName: "Phone" },
+    ]);
+    expect(plays).toHaveLength(2);
+    expect(plays[0]).toMatchObject({ title: "Frieren S01E03", series: "Frieren", method: "transcode-hw", paused: false });
+    expect(plays[1]).toMatchObject({ title: "Perfect Days", series: null, method: "direct", paused: true });
+  });
+});
+
+// ---- monitor + report ------------------------------------------------------------------------
+
+const host = (over: Partial<HostSample> = {}): HostSample => ({
+  cpu: 20, load1: 1, memUsed: 8e9, memTotal: 16e9, cpuTemp: 60, gpuUtil: 5, gpuMemMb: 100, gpuTemp: 50, gpuPower: 10,
+  diskUsed: 275e9, diskTotal: 428e9, onAc: 1, bootTs: 1764600000, ...over,
+});
+const ctr = (name: string, up = true, over: Partial<ContainerSample> = {}): ContainerSample => ({
+  name, state: "running", health: up ? "healthy" : "unhealthy", up, cpu: 2, mem: 500e6, rx: 1e6, tx: 2e6, ...over,
+});
+
+function harness() {
+  const db = openDb(":memory:");
+  const sent: Mail[] = [];
+  const state = { host: host(), containers: [ctr("jellyfin"), ctr("sonarr"), ctr("qbittorrent", true, { rx: 100e6 })], plays: [] as Play[] };
+  const sources: Sources = {
+    host: () => state.host,
+    containers: async () => state.containers,
+    plays: async () => state.plays,
+    recentAdds: async () => [
+      { itemId: "m1", ts: Date.parse("2026-12-01T20:00:00Z") / 1000, kind: "Movie", title: "Perfect Days", series: null },
+      { itemId: "e1", ts: Date.parse("2026-12-01T21:00:00Z") / 1000, kind: "Episode", title: "S01E01 Pilot", series: "Pluribus" },
+    ],
+    requests: async () => [{ id: 1, ts: Date.parse("2026-12-01T19:00:00Z") / 1000, kind: "movie", title: "Perfect Days", status: "completed", requestedBy: "temakii" }],
+    dirSizes: async () => [{ name: "tv", bytes: 100e9, files: 10 }],
+  };
+  const m = new Monitor({ db, sources, mail: async (x) => void sent.push(x), timezone: TZ, downMinutes: 10, diskFreePct: 10, weekly: { weekday: 1, hour: 8 }, log: () => {} });
+  return { db, sent, state, m };
+}
+
+const T0 = Date.parse("2026-12-01T12:00:00Z") / 1000; // Tuesday 09:00 local
+
+describe("monitor", () => {
+  test("service down: one alert after 10 minutes, one recovery", async () => {
+    const { m, sent, state } = harness();
+    await m.tick(T0);
+    state.containers = [ctr("jellyfin", false), ctr("sonarr"), ctr("qbittorrent")];
+    for (let i = 1; i <= 15; i++) await m.tick(T0 + i * 60);
+    expect(sent.map((s) => s.subject)).toEqual(["[homeserver] jellyfin is down"]);
+    state.containers = [ctr("jellyfin"), ctr("sonarr"), ctr("qbittorrent")];
+    await m.tick(T0 + 16 * 60);
+    expect(sent.map((s) => s.subject)).toEqual(["[homeserver] jellyfin is down", "[homeserver] jellyfin recovered"]);
+  });
+
+  test("short blip is recorded but not emailed", async () => {
+    const { m, sent, state, db } = harness();
+    await m.tick(T0);
+    state.containers = [ctr("jellyfin", false)];
+    await m.tick(T0 + 60);
+    state.containers = [ctr("jellyfin")];
+    await m.tick(T0 + 120);
+    expect(sent).toHaveLength(0);
+    expect(db.query("SELECT COUNT(*) AS n FROM events WHERE kind = 'service_down'").get()).toEqual({ n: 1 });
+  });
+
+  test("server offline gap and reboot are reported", async () => {
+    const { m, sent, state, db } = harness();
+    await m.tick(T0);
+    state.host = host({ bootTs: T0 + 1500 });
+    await m.tick(T0 + 1800);
+    expect(sent[0]?.subject).toBe("[homeserver] Server was offline for 30 min");
+    expect(sent[0]?.text).toContain("server rebooted");
+    expect((db.query("SELECT COUNT(*) AS n FROM events WHERE kind = 'reboot'").get() as any).n).toBe(1);
+  });
+
+  test("disk low and battery alerts", async () => {
+    const { m, sent, state } = harness();
+    state.host = host({ diskUsed: 400e9, diskTotal: 428e9 });
+    await m.tick(T0);
+    expect(sent[0]?.subject).toContain("Disk almost full");
+    state.host = host({ onAc: 0 });
+    await m.tick(T0 + 60);
+    expect(sent.at(-1)?.subject).toBe("[homeserver] Disk space OK again: 35.7% free");
+    await m.tick(T0 + 120);
+    await m.tick(T0 + 180);
+    expect(sent.at(-1)?.subject).toContain("running on battery");
+  });
+
+  test("weekly report goes out once, at Monday 08:00 local, not for the install week", async () => {
+    const { m, sent } = harness();
+    await m.tick(T0); // installed Tuesday: last week is skipped
+    expect(sent).toHaveLength(0);
+    const mon0759 = Date.parse("2026-12-07T10:59:00Z") / 1000;
+    await m.tick(mon0759);
+    expect(sent.filter((s) => s.subject.includes("Weekly"))).toHaveLength(0);
+    await m.tick(mon0759 + 60);
+    await m.tick(mon0759 + 120);
+    const weekly = sent.filter((s) => s.subject.includes("Weekly"));
+    expect(weekly).toHaveLength(1);
+    expect(weekly[0]?.subject).toBe("[homeserver] Weekly report 2026-11-30 to 2026-12-06");
+    expect(weekly[0]?.html).toContain("Home server");
+  });
+});
+
+describe("report", () => {
+  test("aggregates a day of samples", async () => {
+    const { m, state, db } = harness();
+    const start = dayRange(TZ, "2026-12-01").start;
+    state.plays = [{ user: "temakii", device: "TV", client: "Android TV", kind: "Episode", title: "Pluribus S01E01", series: "Pluribus", itemId: "e1", method: "transcode-hw", paused: false }];
+    for (let i = 0; i < 120; i++) await m.tick(start + i * 60); // 2 h of samples, all playing
+    state.plays = [];
+    state.containers = [ctr("jellyfin", false), ctr("sonarr"), ctr("qbittorrent", true, { rx: 100e6 })];
+    for (let i = 120; i < 140; i++) await m.tick(start + i * 60);
+    const r = buildReport(db, TZ, "2026-12-01", "2026-12-01", start + 140 * 60);
+    expect(r.host.uptimePct).toBe(100);
+    expect(r.host.cpu.avg).toBe(20);
+    expect(r.watching.hours).toBe(2);
+    expect(r.watching.top[0]).toMatchObject({ title: "Pluribus", hours: 2 });
+    expect(r.watching.methods.transcodeHw).toBe(2);
+    expect(r.services.find((s) => s.name === "jellyfin")?.uptimePct).toBeCloseTo(85.7, 1);
+    expect(r.incidents.some((i) => i.kind === "service_down" && i.subject === "jellyfin" && i.end === null)).toBe(true);
+    expect(r.library.movies).toEqual(["Perfect Days"]);
+    expect(r.library.shows).toEqual([{ series: "Pluribus", episodes: 1 }]);
+    expect(r.library.requests[0]?.title).toBe("Perfect Days");
+    expect(r.library.downloadedGb).toBeGreaterThan(1);
+    expect(renderText(r)).toContain("2 h watched");
+  });
+
+  test("html escapes untrusted titles", async () => {
+    const { m, state, db } = harness();
+    state.plays = [{ user: "u", device: "d", client: "c", kind: "Movie", title: "<script>x</script>", series: null, itemId: "x", method: "direct", paused: false }];
+    await m.tick(T0);
+    await m.tick(T0 + 60);
+    const html = renderHtml(buildReport(db, TZ, "2026-12-01", "2026-12-01", T0 + 120));
+    expect(html).not.toContain("<script>");
+    expect(html).toContain("&lt;script&gt;");
+  });
+});
+
+describe("api", () => {
+  test("requires the token and validates dates", async () => {
+    const { m, db } = harness();
+    await m.tick(T0);
+    const token = "t".repeat(40);
+    const h = createHandler(db, TZ, token);
+    expect(h(new Request("http://x/healthz")).status).toBe(200);
+    expect(h(new Request("http://x/api/now")).status).toBe(401);
+    expect(h(new Request("http://x/api/now", { headers: { Authorization: "Bearer wrong" } })).status).toBe(401);
+    const auth = { headers: { Authorization: `Bearer ${token}` } };
+    const now = await h(new Request("http://x/api/now", auth)).json();
+    expect(now.containers).toHaveLength(3);
+    const bad = h(new Request("http://x/api/report?date=2026-13-01", auth));
+    expect(bad.status).toBe(400);
+    const rep = await h(new Request("http://x/api/report?date=2026-12-01", auth)).json();
+    expect(rep.text).toContain("Home server report");
+    const disk = await h(new Request("http://x/api/disk", auth)).json();
+    expect(disk.folders[0]).toMatchObject({ name: "tv", gb: 100 });
+  });
+});
