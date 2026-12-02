@@ -50,8 +50,9 @@ export function createApp({ config, db, provider, backends, now }: AppOptions): 
   app.use((req, res, next) => {
     const t0 = performance.now();
     res.on("finish", () => {
-      if (req.path === "/healthz") return;
-      console.log(`${new Date().toISOString()} ${req.method} ${req.path} ${res.statusCode} ${Math.round(performance.now() - t0)}ms`);
+      const path = req.originalUrl.split("?")[0]; // req.path is relative inside mounted routers
+      if (path === "/healthz") return;
+      console.log(`${new Date().toISOString()} ${req.method} ${path} ${res.statusCode} ${Math.round(performance.now() - t0)}ms`);
     });
     next();
   });
