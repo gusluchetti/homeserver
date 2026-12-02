@@ -110,9 +110,11 @@ mm = call(f"{LIDARR}/config/mediamanagement", LKEY)
 mm.update(copyUsingHardlinks=True)
 call(f"{LIDARR}/config/mediamanagement/{mm['id']}", LKEY, "PUT", mm)
 naming = call(f"{LIDARR}/config/naming", LKEY)
-naming.update(renameTracks=True)
+# Disc folders are always "Disc NN": Jellyfin only merges disc subfolders named CD/Disc/Disk/Digital Media/Vol,
+# so Lidarr's default "{Medium Format} NN" (e.g. "Cassette 01", "Vinyl 01") would split one album into several.
+naming.update(renameTracks=True, multiDiscTrackFormat="{Album Title} ({Release Year})/Disc {medium:00}/{Artist Name} - {Album Title} - {track:00} - {Track Title}")
 call(f"{LIDARR}/config/naming/{naming['id']}", LKEY, "PUT", naming)
-print("media management: hardlinks on, track renaming on")
+print("media management: hardlinks on, track renaming on, disc folders 'Disc NN'")
 
 # --- Prowlarr: sync indexers to Lidarr
 app = next(s for s in call(f"{PROWLARR}/applications/schema", PKEY) if s["implementation"] == "Lidarr")
