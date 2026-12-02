@@ -39,6 +39,7 @@ App settings that aren't in compose live in idempotent scripts under `media-stac
 | `configure-qbittorrent.py` | seeding: *arr torrents removed at ratio 2.00 or 30 days (library copies are hardlinks); tag `keep` = never |
 | `configure-bazarr.py` | subtitles: anime gets Japanese + English, everything else English |
 | `configure-jellyfin-refresh.py` | Sonarr/Radarr/Lidarr refresh Jellyfin after every import |
+| `configure-jellyfin-lyrics.py` | lyrics for all music (LrcLib plugin, saved as `.lrc` next to tracks) |
 
 ## access
 
