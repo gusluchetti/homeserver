@@ -122,15 +122,16 @@ services:
   recyclarr:
     <<: *common
     container_name: recyclarr
-    image: ghcr.io/recyclarr/recyclarr:8.8.1
+    image: ghcr.io/recyclarr/recyclarr:9.0.0
     user: "${PUID}:${PGID}"
     environment:
       TZ: ${TZ}
-      CRON_SCHEDULE: "@daily"
+      RECYCLARR_API_KEY: ${RECYCLARR_API_KEY}   # v9 runs as a server; schedule lives in config/recyclarr/settings.yml
       SONARR_API_KEY: ${SONARR_API_KEY}
       RADARR_API_KEY: ${RADARR_API_KEY}
     volumes:
       - ./config/recyclarr:/config
+    dns: [1.1.1.1, 1.0.0.1]           # ISP DNS times out on github.com (TRaSH guide updates)
 
   caddy:
     <<: *common

@@ -2,3 +2,4 @@
 config/recyclarr/logs/
 config/recyclarr/resources/
 config/recyclarr/state/
+config/recyclarr/recyclarr-server.lock

@@ -3,7 +3,7 @@
 ## Operate
 - Start/refresh: `docker compose up -d` (from this folder). Optional subtitles: `--profile subtitles`.
 - Update an app: change its pinned tag in `compose.yaml`, `docker compose pull <svc> && docker compose up -d <svc>`. Bump one at a time; DB migrations are one-way.
-- Recyclarr sync now: `docker compose run --rm recyclarr sync` (v8: guide-backed `trash_id` profiles, see config/recyclarr/recyclarr.yml).
+- Recyclarr (v9 runs as a server; daily sync 03:00 set in `config/recyclarr/settings.yml`): sync now with `docker compose exec recyclarr recyclarr sync` (add `--preview` for a dry run). Profiles via `trash_id`, TRaSH naming (Jellyfin variants: `[tvdbid-…]` series folders, `[tmdbid-…]` movie folders) in `config/recyclarr/recyclarr.yml`. Uses 1.1.1.1 DNS (ISP DNS times out on github.com).
 - Re-link Seerr to Sonarr/Radarr (idempotent): `python3 -I scripts/configure-seerr.py`.
 
 ## Private HTTPS names (Caddy, tailnet only)
@@ -14,10 +14,8 @@
 - Rotate the DNS token: create a new one, update `.env`, `docker compose up -d caddy`, delete the old token in Cloudflare.
 
 ## UI-only steps still open
-- Prowlarr: Settings -> General -> Authentication = Forms (currently Basic).
-- Seerr: Settings -> Jellyfin -> sync libraries and enable "Anime Movies"; set notifications.
+- Seerr: notifications (optional).
 - Prowlarr: tag indexers that need Cloudflare solving with `flaresolverr`.
-- Sonarr/Radarr: Media Management naming per TRaSH (Recyclarr naming sync not configured yet).
 - qBittorrent: category save paths set in categories.json, AutoTMM on.
 
 ## Claude connector (media-mcp) — public, only for Claude
@@ -41,5 +39,6 @@
 
 ## Upgrades
 - Done 2026-12-02: Sonarr 4.0.20, Prowlarr 3.1.0, Radarr 7.0.3, Jellyfin 10.10.3 -> 10.10.7 -> 12.4 (data, watch history and resume points verified after each).
-- Jellyfin 12.4: AniDB 13 / AniList 15 reinstalled from the stable repo. Pre-upgrade copies in `/home/lab/appdata/.upgrade-copies/` (jellyfin-*, jellyfin-full-*, jellyfin-old-plugins); delete once the phone/desktop apps are confirmed working.
+- Jellyfin 12.4: AniDB 13 / AniList 15 reinstalled from the stable repo. qBittorrent 5.3.1, Recyclarr 9.0.0.
+- Policy: latest versions, no lasting backups; a temporary copy during an upgrade is removed once verified.
 - Future Jellyfin majors: read the release notes for plugin removal and required rescans first.
