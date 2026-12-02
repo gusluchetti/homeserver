@@ -22,8 +22,9 @@ docker compose -f asf/docker-compose.yaml up -d
 
 The media stack keeps app config in `APPDATA` and media and torrents in `DATA_ROOT`. Both media and
 torrents sit on one filesystem, so imports are hardlinks and take no extra space. The apps run as
-UID/GID 1000, except Jellyfin, which still runs as root because its old files are root-owned. Jellyfin
-and homestats get the NVIDIA GPU through CDI (`nvidia-container-toolkit`).
+UID/GID 1000, except Jellyfin, which still runs as root because its old files are root-owned. An NVIDIA GPU is
+optional. If you have one, install `nvidia-container-toolkit` and uncomment `COMPOSE_FILE` in `.env`,
+so Jellyfin can use it for transcoding.
 
 ### app setup
 

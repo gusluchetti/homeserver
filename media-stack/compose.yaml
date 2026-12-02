@@ -42,8 +42,6 @@ services:
       - ${DATA_ROOT}/media:/media        # same container path as before: library paths stay valid
     ports:
       - ${BIND_ADDR}:8096:8096
-    devices:
-      - nvidia.com/gpu=all               # NVIDIA GPU via CDI (nvidia-container-toolkit); no Docker runtime config needed
 
   seerr:
     <<: *common
@@ -324,8 +322,6 @@ services:
     volumes:
       - ${APPDATA}/homestats:/state     # SQLite: samples, rollups, events
       - ${DATA_ROOT}:/data:ro           # disk usage + folder sizes
-    devices:
-      - nvidia.com/gpu=all              # nvidia-smi for GPU utilisation/temperature
     depends_on: [socket-proxy]
     read_only: true
     tmpfs: [/tmp]

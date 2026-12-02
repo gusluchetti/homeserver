@@ -1,0 +1,9 @@
+# Optional NVIDIA GPU, through CDI (needs nvidia-container-toolkit; no Docker runtime config).
+# Turn it on with COMPOSE_FILE=compose.yaml:compose.gpu.yaml in .env.
+services:
+  jellyfin:
+    devices:
+      - nvidia.com/gpu=all   # hardware transcoding (NVENC)
+  homestats:
+    devices:
+      - nvidia.com/gpu=all   # nvidia-smi, for GPU stats only
