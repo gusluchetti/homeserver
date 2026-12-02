@@ -22,7 +22,7 @@ services:
   jellyfin:
     <<: *common
     container_name: jellyfin
-    image: jellyfin/jellyfin:10.10.3     # keep until we deliberately upgrade (DB migrations are one-way)
+    image: jellyfin/jellyfin:10.10.7     # keep until we deliberately upgrade (DB migrations are one-way)
     # Runs as root today because existing config/data files are root-owned; revisit when upgrading.
     environment:
       TZ: ${TZ}
@@ -99,7 +99,7 @@ services:
   radarr:
     <<: *common
     container_name: radarr
-    image: lscr.io/linuxserver/radarr:5.16.3.9541-ls251
+    image: lscr.io/linuxserver/radarr:7.0.3.10918-ls329
     environment: *lsio-env
     volumes:
       - ${APPDATA}/radarr:/config
