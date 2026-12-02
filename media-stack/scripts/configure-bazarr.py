@@ -79,6 +79,10 @@ n_series = assign("series", "sonarrSeriesId", "seriesid")
 n_movies = assign("movies", "radarrId", "radarrid")
 print(f"{n_series} series, {n_movies} movies in Bazarr")
 
+# Index subtitle files already on disk first, so existing ones count and only real gaps get searched.
+for task in ("update_all_episodes", "update_all_movies"):
+    call(f"system/tasks?taskid={task}", "POST")
+time.sleep(45)
 for task in ("wanted_search_missing_subtitles_series", "wanted_search_missing_subtitles_movies"):
     call(f"system/tasks?taskid={task}", "POST")
-print("search for missing subtitles started")
+print("existing subtitles indexed; search for missing ones started")
