@@ -1,49 +1,47 @@
 # home server
 
-Docker Compose stacks for my home server: a media "lab", a modded Minecraft server and an
+Docker Compose stacks for my home server: a media stack (Jellyfin + *arr + Seerr, with a Claude
+connector and weekly stats email) and an
 [ArchiSteamFarm](https://github.com/JustArchiNET/ArchiSteamFarm) instance.
 
 ## layout
 
 | path | what's in it |
 | --- | --- |
-| `groups/docker-compose.lab.yaml` | media stack: qBittorrent, Jellyfin, Prowlarr, Sonarr, Radarr, Bazarr |
-| `groups/docker-compose.gaming.yaml` | Minecraft server running the All the Mods 10 modpack via CurseForge |
+| `media-stack/` | media stack (compose project `media`): Jellyfin, Seerr, Sonarr, Radarr, Lidarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr (optional), Recyclarr, Caddy, cloudflared, `media-mcp` (Claude connector), `homestats` (metrics, weekly email, alerts) |
 | `asf/` | ArchiSteamFarm (card idling) |
+
+Day-to-day operation of the media stack (updates, library layout, quality profiles, connector, stats,
+GPU transcoding) is in [`media-stack/RUNBOOK.md`](media-stack/RUNBOOK.md).
 
 ## running
 
 Each stack is started on its own:
 
 ```bash
-docker compose -f groups/docker-compose.lab.yaml up -d
-docker compose -f groups/docker-compose.gaming.yaml up -d
+cd media-stack && docker compose up -d            # add --profile subtitles for Bazarr
 docker compose -f asf/docker-compose.yaml up -d
 ```
 
-The lab stack expects data under `/home/lab/appdata` and `/home/lab/data`, and runs as UID/GID 1000.
-Change the volume paths, `PUID`/`PGID` and `TZ` to match your machine.
+The media stack keeps config under `/home/lab/appdata` and media + torrents under `/home/lab/data`
+(one filesystem, so imports are hardlinks), runs as UID/GID 1000, and passes the NVIDIA GPU to Jellyfin
+through CDI (`nvidia-container-toolkit`).
 
-| service | port |
+## access
+
+| what | how |
 | --- | --- |
-| qBittorrent web UI | 8081 |
-| Jellyfin | 8096 |
-| Prowlarr | 9696 |
-| Sonarr | 8989 |
-| Radarr | 7878 |
-| Bazarr | 6767 |
-| Minecraft | 25565 |
+| Web UIs | `https://{jellyfin,seerr,sonarr,radarr,lidarr,prowlarr,qbit}.home.luchetti.dev`: Caddy on the Tailscale IP, so tailnet devices only |
+| Claude connector | `https://media-mcp.luchetti.dev/mcp` through a Cloudflare tunnel, passphrase OAuth, WAF allowlist |
+| Torrenting | port `TORRENT_PORT` (6881) |
+
+The admin UIs also listen on the server's LAN IP (`BIND_ADDR`) for direct access at home.
 
 ## secrets
 
-Secrets come from a `.env` file next to the compose file (gitignored):
-
-| variable | used by |
-| --- | --- |
-| `CF_API_KEY` | Minecraft: CurseForge API key for downloading the modpack |
-| `ASF_STEAM_PASSWD` | ASF: Steam password, read through `PasswordFormat: 3` (environment variable) |
-
-The Minecraft `OPS` and `WHITELIST` lists hold player UUIDs; replace them with your own.
+Secrets live in a `.env` next to each compose file (gitignored, `chmod 600`).
+`media-stack/.env.example` lists every variable the media stack needs. ASF reads `ASF_STEAM_PASSWD`
+(Steam password, through `PasswordFormat: 3`) from `asf/.env`.
 
 ### ASF config
 
