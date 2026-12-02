@@ -24,6 +24,10 @@ radarr.home.luchetti.dev {
 	import secure
 	reverse_proxy radarr:7878
 }
+lidarr.home.luchetti.dev {
+	import secure
+	reverse_proxy lidarr:8686
+}
 prowlarr.home.luchetti.dev {
 	import secure
 	reverse_proxy prowlarr:9696

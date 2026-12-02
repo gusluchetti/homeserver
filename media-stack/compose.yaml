@@ -2,7 +2,7 @@
 # Every service has a health check (recyclarr and media-mcp ship one in their image).
 # Images pinned. Sonarr/Radarr/Prowlarr/Jellyfin/qBittorrent/Bazarr are pinned to the versions
 # that were running at cutover (config DBs migrate forward only); bump them one at a time.
-# One /data mount for qBittorrent, Sonarr and Radarr so imports are hardlinks.
+# One /data mount for qBittorrent, Sonarr, Radarr and Lidarr so imports are hardlinks.
 
 name: media
 
@@ -30,6 +30,7 @@ services:
   jellyfin:
     <<: *common
     container_name: jellyfin
+    hostname: bebop-node              # matches ServerName (Dashboard -> General) used by the apps
     healthcheck: { <<: *hc, test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8096/health"] }
     image: jellyfin/jellyfin:12.4     # keep until we deliberately upgrade (DB migrations are one-way)
     # Runs as root today because existing config/data files are root-owned; revisit when upgrading.
@@ -122,6 +123,18 @@ services:
       - ${DATA_ROOT}:/data
     ports:
       - ${BIND_ADDR}:7878:7878
+
+  lidarr:
+    <<: *common
+    container_name: lidarr
+    image: lscr.io/linuxserver/lidarr:3.1.6.5079-ls50
+    healthcheck: { <<: *hc, test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8686/ping"] }
+    environment: *lsio-env
+    volumes:
+      - ${APPDATA}/lidarr:/config
+      - ${DATA_ROOT}:/data
+    ports:
+      - ${BIND_ADDR}:8686:8686
 
   bazarr:
     <<: *common
