@@ -21,10 +21,10 @@ export const h2 = (t: string): string =>
 export function open(title: string, subtitle: string): string {
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark">
+<meta name="color-scheme" content="dark only"><meta name="supported-color-schemes" content="dark only">
 <title>${esc(title)}</title>
 <style>
-:root { color-scheme: dark; }
+:root { color-scheme: dark only; }
 @media (max-width: 480px) { .outer { padding: 0 !important; } .inner { padding: 16px 14px !important; } }
 </style></head>
 <body style="margin:0;padding:0;background:${C.page};-webkit-text-size-adjust:100%">
