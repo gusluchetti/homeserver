@@ -32,7 +32,8 @@ services:
       - ${DATA_ROOT}/media:/media        # same container path as before: library paths stay valid
     ports:
       - ${BIND_ADDR}:8096:8096
-    # NVIDIA transcoding: added after nvidia-container-toolkit is installed (needs Docker restart).
+    devices:
+      - nvidia.com/gpu=all               # RTX 3050 via CDI (nvidia-container-toolkit); no Docker runtime config needed
 
   seerr:
     <<: *common
