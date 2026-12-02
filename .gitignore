@@ -6,3 +6,4 @@ asf/config/
 SteamTokenDumper.cache
 *.db
 *.crash
+*.new
