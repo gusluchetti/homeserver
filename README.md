@@ -8,7 +8,7 @@ connector and weekly stats email) and an
 
 | path | what's in it |
 | --- | --- |
-| `media-stack/` | media stack (compose project `media`): Jellyfin, Seerr, Sonarr, Radarr, Lidarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr (optional), Recyclarr, Caddy, cloudflared, `media-mcp` (Claude connector), `homestats` (metrics, weekly email, alerts) |
+| `media-stack/` | media stack (compose project `media`): Jellyfin, Seerr, Sonarr, Radarr, Lidarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr (optional), Recyclarr, Caddy, cloudflared, `media-mcp` (Claude connector), `homestats` (metrics, weekly email, alerts) + `socket-proxy` (read-only Docker API for homestats) |
 | `asf/` | ArchiSteamFarm (card idling) |
 
 Day-to-day operation of the media stack (updates, library layout, quality profiles, connector, stats,
@@ -24,8 +24,9 @@ docker compose -f asf/docker-compose.yaml up -d
 ```
 
 The media stack keeps config under `/home/lab/appdata` and media + torrents under `/home/lab/data`
-(one filesystem, so imports are hardlinks), runs as UID/GID 1000, and passes the NVIDIA GPU to Jellyfin
-through CDI (`nvidia-container-toolkit`).
+(one filesystem, so imports are hardlinks). The apps run as UID/GID 1000 (Jellyfin still runs as root because its
+existing files are root-owned), and the NVIDIA GPU is passed to Jellyfin and homestats through CDI
+(`nvidia-container-toolkit`).
 
 ## access
 

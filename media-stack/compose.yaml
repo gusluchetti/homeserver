@@ -1,5 +1,5 @@
 # media-stack — Jellyfin + *arr + Seerr
-# Every service has a health check (recyclarr and media-mcp ship one in their image).
+# Every service has a health check (recyclarr, media-mcp and homestats ship one in their image).
 # Images pinned. Sonarr/Radarr/Prowlarr/Jellyfin/qBittorrent/Bazarr are pinned to the versions
 # that were running at cutover (config DBs migrate forward only); bump them one at a time.
 # One /data mount for qBittorrent, Sonarr, Radarr and Lidarr so imports are hardlinks.

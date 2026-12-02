@@ -2,6 +2,8 @@
 
 No secrets recorded here. Nothing on the host was modified.
 
+> Historical snapshot from before the stack was rebuilt; it is not kept up to date. Current state: `compose.yaml` and `RUNBOOK.md`.
+
 ## Flags (top of list)
 
 1. **Jellyfin 10.10.3 is old** and runs as root with `latest`-style untagged image; hardware acceleration is `none` despite an RTX 3050 + AMD Vega iGPU.

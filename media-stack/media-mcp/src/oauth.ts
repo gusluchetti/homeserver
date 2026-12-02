@@ -366,7 +366,7 @@ input{width:100%;box-sizing:border-box;padding:.7rem;margin:.8rem 0;border:1px s
 button.ok{background:var(--accent);border-color:var(--accent);color:#fff}.err{color:var(--err)}
 </style></head><body><main>
 <h1>Connect to your media server</h1>
-<p><strong>${name}</strong> wants to search, request and check on media.</p>
+<p><strong>${name}</strong> wants to search, request and check on media, music and server health.</p>
 <p>It will be sent back to <span class="host">${esc(host)}</span> after you approve.</p>
 ${o.error ? `<p class="err" role="alert">${esc(o.error)}</p>` : ""}
 <form method="post" action="/login" autocomplete="off">
