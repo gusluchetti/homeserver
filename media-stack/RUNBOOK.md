@@ -20,5 +20,25 @@
 - Sonarr/Radarr: Media Management naming per TRaSH (Recyclarr naming sync not configured yet).
 - qBittorrent: category save paths set in categories.json, AutoTMM on.
 
-## Pending upgrades (deliberately not done at cutover)
-Sonarr 4.0.15 -> 4.0.20 (CVE-2026-30975 fix), Radarr 5.16 -> 7.0.x, Prowlarr 1.28 -> 3.1.x, Jellyfin 10.10.3 -> current.
+## Claude connector (media-mcp) — public, only for Claude
+- URL: `https://media-mcp.luchetti.dev/mcp` (Claude: Settings -> Connectors -> Add custom connector; Claude Code: `claude mcp add --transport http media https://media-mcp.luchetti.dev/mcp`).
+- Path: Cloudflare tunnel `media` (remotely managed, only route `media-mcp.luchetti.dev -> http://media-mcp:8787`) -> `cloudflared` container (`CLOUDFLARE_TUNNEL_TOKEN`). The donguri tunnel is separate.
+- Firewall: zone luchetti.dev, custom rule "media-mcp access control" blocks everything on that host except Anthropic's outbound ranges (160.79.104.0/21, 153.61.208.0/20, see platform.claude.com/docs/en/api/ip-addresses), the home IP, and `/authorize` + `/login` (browser sign-in). If Claude Code on this machine gets 403 the home IP changed: update the rule.
+- Sign-in: passphrase (argon2id hash in `.env` as `MCP_PASSPHRASE_HASH`), 5 failures -> 15 min lockout. Tokens: access 1 h, refresh 30 days (rotating).
+- Change passphrase: `cd media-mcp && bun run hash-passphrase`, then `docker compose up -d media-mcp`.
+- Sign out every device now: `docker compose exec media-mcp bun run scripts/revoke-tokens.ts` (or stop `cloudflared` to cut access entirely).
+- Daily request limit: `MCP_DAILY_REQUEST_LIMIT` (default 10). Audit of every tool call: table `audit` in `${APPDATA}/media-mcp/media-mcp.db`.
+- Code + tests: `cd media-mcp && bun test` (mocked fixtures); rebuild with `docker compose build media-mcp && docker compose up -d media-mcp`.
+
+## GPU transcoding
+- Jellyfin gets the RTX 3050 through CDI (`devices: nvidia.com/gpu=all`, nvidia-container-toolkit generates `/var/run/cdi/nvidia.yaml`); no Docker runtime config. Jellyfin: Playback -> Transcoding = NVENC, HW decode h264/hevc/mpeg2/vc1/vp8/vp9/av1, tone mapping on.
+- After an NVIDIA driver update, if Jellyfin fails to start: `sudo nvidia-ctk cdi generate --output=/var/run/cdi/nvidia.yaml` (or reboot).
+- Check: `docker exec jellyfin nvidia-smi`; during a transcode `nvidia-smi` lists `jellyfin-ffmpeg`.
+
+## Known quirks
+- Jellyfin keeps items whose files vanished when a library folder is completely empty (it assumes an unmounted drive). Delete such leftovers in the Jellyfin UI.
+- Older non-anime shows are often only on Blu-ray; the TRaSH WEB-1080p profile rejects those. Use profile "HD-1080p" (or "HD - 720p/1080p") for such a series in Sonarr.
+
+## Upgrades
+- Done 2026-12-02: Sonarr 4.0.20, Prowlarr 3.1.0, Radarr 7.0.3, Jellyfin 10.10.7 (data verified after each).
+- Jellyfin 12.x (current): needs AniDB/AniList plugins removed first and re-added after, a full config copy, and a full library scan after. Pre-upgrade DB copy kept in `/home/lab/appdata/.upgrade-copies/jellyfin-20261202/`.
