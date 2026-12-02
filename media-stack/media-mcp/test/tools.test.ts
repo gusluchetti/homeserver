@@ -93,6 +93,54 @@ describe("search_media", () => {
   });
 });
 
+describe("library awareness (Jellyfin + Sonarr/Radarr, regardless of Seerr)", () => {
+  const notRequested = () => {
+    const tv = fx("seerr-tv-monster");
+    tv.mediaInfo = { status: 1, requests: [] };
+    return tv;
+  };
+
+  test("search_media reports 'in library' even when Seerr says not requested", async () => {
+    const search = fx("seerr-search-monster");
+    for (const r of search.results) delete r.mediaInfo; // Seerr knows nothing about any of them
+    const { deps } = setup({ seerr: { "GET /api/v1/search": search } });
+    const { call } = await connect(deps);
+    const r = await call("search_media", { query: "Monster" });
+    const monster = r.data.results.find((c: any) => c.tmdbId === 30981);
+    expect(monster.status).toBe("not_requested");
+    expect(monster.inLibrary).toBe(true);
+    expect(monster.library).toContain("in library");
+    expect(r.data.results.some((c: any) => c.inLibrary === false && c.library === "not in library")).toBe(true);
+  });
+
+  test("request_media refuses a movie that Radarr already has on disk", async () => {
+    const { deps, seerrF } = setup({ radarr: { "GET /api/v3/movie": [{ id: 1, title: "American Ultra", monitored: true, hasFile: true, path: "/data/media/movies/x" }] } });
+    const { call } = await connect(deps);
+    const r = await call("request_media", { tmdbId: 261392, type: "movie" });
+    expect(r.summary).toContain("already fully in the library");
+    expect(r.data.state).toBe("in_library");
+    expect(seerrF.calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  test("request_media refuses a series whose episodes are all downloaded in Sonarr", async () => {
+    const series = fx("sonarr-series").map((x: any) => (x.tmdbId === 30981 ? { ...x, statistics: { ...x.statistics, episodeCount: 74, episodeFileCount: 74 } } : x));
+    const { deps, seerrF } = setup({ seerr: { "GET /api/v1/tv/30981": notRequested() }, sonarr: { "GET /api/v3/series": series } });
+    const { call } = await connect(deps);
+    const r = await call("request_media", { tmdbId: 30981, type: "tv" });
+    expect(r.data.state).toBe("in_library");
+    expect(seerrF.calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  test("a partially downloaded series can still be requested", async () => {
+    const series = fx("sonarr-series").map((x: any) => (x.tmdbId === 30981 ? { ...x, statistics: { ...x.statistics, episodeCount: 74, episodeFileCount: 1 } } : x));
+    const { deps, seerrF } = setup({ seerr: { "GET /api/v1/tv/30981": notRequested() }, sonarr: { "GET /api/v3/series": series } });
+    const { call } = await connect(deps);
+    const r = await call("request_media", { tmdbId: 30981, type: "tv" });
+    expect(r.isError).toBe(false);
+    expect(seerrF.calls.some((c) => c.method === "POST")).toBe(true);
+  });
+});
+
 describe("request_media", () => {
   test("movie: creates a request through Seerr", async () => {
     const { deps, seerrF } = setup();

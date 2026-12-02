@@ -125,6 +125,51 @@ const todaysRequests = (deps: Deps): number =>
       .get(dayKey(deps.timezone, deps.now?.())) as { n: number }
   ).n;
 
+// ---- library presence (Jellyfin + Sonarr/Radarr), independent of what Seerr believes ---------
+
+interface LibraryState {
+  inLibrary: boolean;
+  /** Everything that exists/aired is already on disk or in Jellyfin: nothing left to download. */
+  complete: boolean;
+  label: string;
+  jellyfinEpisodes?: number;
+  downloaded?: number;
+  total?: number;
+  /** Services that could not be reached; presence is then unknown rather than "absent". */
+  unavailable: string[];
+}
+
+async function libraryState(
+  deps: Deps,
+  tmdbId: number,
+  type: MediaType,
+  ref: { title: string; originalTitle: string; year: number | null },
+  knownEpisodeTotal?: number,
+): Promise<LibraryState> {
+  const unavailable: string[] = [];
+  const jf = await attempt(deps.jellyfin.findInLibrary(type, { tmdbId, titles: [ref.title, ref.originalTitle], year: ref.year }));
+  if (!jf) unavailable.push("jellyfin");
+
+  if (type === "movie") {
+    const m = await attempt(deps.radarr.movieByTmdb(tmdbId));
+    if (m === undefined) unavailable.push("radarr");
+    const have = !!m?.hasFile;
+    const inLibrary = !!jf?.inLibrary || have;
+    return { inLibrary, complete: inLibrary, label: inLibrary ? "in library" : "not in library", unavailable };
+  }
+
+  const s = await attempt(deps.sonarr.seriesByTmdb(tmdbId));
+  if (s === undefined) unavailable.push("sonarr");
+  const downloaded = s?.episodeFileCount ?? 0;
+  const total = s?.episodeCount || knownEpisodeTotal || undefined;
+  const jfEps = jf?.inLibrary ? jf.episodes ?? 0 : 0;
+  const have = Math.max(downloaded, jfEps);
+  const inLibrary = have > 0 || !!jf?.inLibrary;
+  const complete = !!total && have >= total;
+  const label = inLibrary ? `in library (${have}${total ? `/${total}` : ""} eps)` : s ? "tracked in Sonarr, nothing downloaded yet" : "not in library";
+  return { inLibrary, complete, label, jellyfinEpisodes: jf?.inLibrary ? jfEps : undefined, downloaded: s ? downloaded : undefined, total, unavailable };
+}
+
 // ---- registration ---------------------------------------------------------------------------
 
 export function registerTools(server: McpServer, deps: Deps, clientId?: string): void {
@@ -136,16 +181,25 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
     {
       title: "Search movies and series",
       description:
-        "Search TMDB through Seerr for a movie or TV series (anime included). Returns up to 8 candidates with tmdbId, type, year, anime flag, short overview and whether each is already available or requested. Use this before request_media." +
+        "Search TMDB through Seerr for a movie or TV series (anime included). Returns up to 8 candidates with tmdbId, type, year, anime flag, short overview and whether each is requested in Seerr, plus a `library` field (checked directly against Jellyfin and Sonarr/Radarr, e.g. \"in library (12/12 eps)\") that is accurate even when Seerr says not_requested. Use this before request_media." +
         untrusted,
       inputSchema: { query: z.string().min(1).max(200), type: typeEnum.optional() },
       annotations: { title: "Search movies and series", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async (args) =>
       run(deps, "search_media", args, clientId, async () => {
-        const results = await deps.seerr.search(args.query, args.type);
+        const found = await deps.seerr.search(args.query, args.type);
+        const results = await Promise.all(
+          found.map(async (c) => {
+            const lib = await libraryState(deps, c.tmdbId, c.type, c);
+            return { ...c, library: lib.label, inLibrary: lib.inLibrary, libraryComplete: lib.complete };
+          }),
+        );
+        const have = results.filter((r) => r.inLibrary).length;
         return {
-          summary: results.length ? `${results.length} candidate${results.length === 1 ? "" : "s"} for "${args.query.slice(0, 60)}".` : `No results for "${args.query.slice(0, 60)}".`,
+          summary: results.length
+            ? `${results.length} candidate${results.length === 1 ? "" : "s"} for "${args.query.slice(0, 60)}"${have ? `; ${have} already in the library` : ""}.`
+            : `No results for "${args.query.slice(0, 60)}".`,
           data: { results },
         };
       }),
@@ -156,7 +210,7 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
     {
       title: "Request a movie or series",
       description:
-        "Create a request in Seerr so the title is downloaded and added to Jellyfin. Anime is routed automatically. For series, seasons defaults to all; pass \"latest\" or a list of season numbers. Refuses titles that are already available or requested, and enforces a daily limit. Only call after search_media identified the right title; ask the user when several candidates are plausible (remakes, separate seasons, movie vs series).",
+        "Create a request in Seerr so the title is downloaded and added to Jellyfin. Anime is routed automatically. For series, seasons defaults to all; pass \"latest\" or a list of season numbers. Refuses titles that are already requested, available, or fully present in Jellyfin or Sonarr/Radarr, and enforces a daily limit. Only call after search_media identified the right title; ask the user when several candidates are plausible (remakes, separate seasons, movie vs series).",
       inputSchema: {
         tmdbId: z.number().int().positive(),
         type: typeEnum,
@@ -181,6 +235,11 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
           }
         } else if (state === "available" || state === "requested") {
           return { summary: `${label} is already ${state === "available" ? "available in Jellyfin" : "requested"}. Nothing to do.`, data: { title: details.title, state }, status: "refused" };
+        }
+
+        const lib = await libraryState(deps, args.tmdbId, args.type, details, details.seasons.filter((x) => x.seasonNumber > 0).reduce((a, x) => a + (x.episodeCount ?? 0), 0));
+        if (lib.complete) {
+          return { summary: `${label} is already fully in the library (${lib.label}). Nothing to do.`, data: { title: details.title, state: "in_library", library: lib.label }, status: "refused" };
         }
 
         const used = todaysRequests(deps);
