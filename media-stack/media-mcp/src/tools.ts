@@ -364,6 +364,40 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
   );
 
   server.registerTool(
+    "list_library",
+    {
+      title: "List the whole library",
+      description:
+        "Everything playable in Jellyfin for one library: movies (title, year, watched), tv (title, year, episodes on disk per season, unwatched count) or music (artist, album, year, tracks; includes albums Lidarr does not manage). Optional `filter` matches title/artist/album text. Paged: up to `limit` rows (default 200) from `offset`; `total` says how many match. Use for \"what do we have\" questions; use search_media/search_music to find things not yet in the library." +
+        untrusted,
+      inputSchema: {
+        kind: z.enum(["movies", "tv", "music"]),
+        filter: z.string().min(1).max(100).optional(),
+        limit: z.number().int().min(1).max(500).optional(),
+        offset: z.number().int().min(0).optional(),
+      },
+      annotations: { title: "List the whole library", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (args) =>
+      run(deps, "list_library", args, clientId, async () => {
+        const norm = (t: string) => t.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "");
+        const all = await deps.jellyfin.library(args.kind);
+        const f = args.filter ? norm(args.filter) : "";
+        const matching = f ? all.filter((r) => norm("title" in r ? r.title : `${r.artist} ${r.album}`).includes(f)) : all;
+        const offset = args.offset ?? 0;
+        const rows = matching.slice(offset, offset + (args.limit ?? 200));
+        const noun = { movies: "movies", tv: "series", music: "albums" }[args.kind];
+        const head = `${args.kind}: ${matching.length} ${noun}${f ? ` matching "${args.filter!.slice(0, 40)}"` : ""}.`;
+        const end = offset + rows.length;
+        const page = !rows.length && matching.length ? ` Offset ${offset} is past the end.` : rows.length < matching.length ? ` Showing ${offset + 1}-${end}${end < matching.length ? `; pass offset ${end} for more` : ""}.` : "";
+        return {
+          summary: head + page,
+          data: { kind: args.kind, total: matching.length, offset, shown: rows.length, rows },
+        };
+      }),
+  );
+
+  server.registerTool(
     "now_playing",
     {
       title: "Who is watching now",

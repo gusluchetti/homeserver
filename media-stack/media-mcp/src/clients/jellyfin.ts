@@ -39,6 +39,12 @@ export interface WatchTarget {
   year: number | null;
 }
 
+export type LibraryKind = "movies" | "tv" | "music";
+export type LibraryRow =
+  | { title: string; year: number | null; watched: boolean }
+  | { title: string; year: number | null; episodes: number; seasons: string; unwatched: number }
+  | { artist: string; album: string; year: number | null; tracks: number };
+
 const epCode = (i: any) => `S${String(i.ParentIndexNumber ?? 0).padStart(2, "0")}E${String(i.IndexNumber ?? 0).padStart(2, "0")}`;
 const normTitle = (t: string) => t.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "");
 
@@ -152,6 +158,51 @@ export class JellyfinClient extends JsonClient {
       }
     }
     return out;
+  }
+
+  /**
+   * Everything playable in one library, sorted by title (music: artist, then year). Played state is the
+   * play-state user's. Series and albums count only items that exist on disk.
+   */
+  async library(kind: LibraryKind): Promise<LibraryRow[]> {
+    const userId = await this.uid();
+    const items = async (type: string, extra: Record<string, string> = {}) =>
+      (await this.request<{ Items?: any[] }>("GET", "/Items", { userId, Recursive: "true", IncludeItemTypes: type, EnableImages: "false", ...extra }))?.Items ?? [];
+    const yr = (i: any) => (typeof i.ProductionYear === "number" ? i.ProductionYear : null);
+    const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title);
+
+    if (kind === "movies") {
+      return (await items("Movie")).map((i) => ({ title: clean(i.Name, 160), year: yr(i), watched: !!i.UserData?.Played })).sort(byTitle);
+    }
+    if (kind === "tv") {
+      const [series, eps] = await Promise.all([items("Series"), items("Episode", { IsMissing: "false" })]);
+      const per = new Map<string, { seasons: Map<number, number>; unwatched: number }>();
+      for (const e of eps) {
+        const p = per.get(e.SeriesId) ?? per.set(e.SeriesId, { seasons: new Map(), unwatched: 0 }).get(e.SeriesId)!;
+        const s = Number(e.ParentIndexNumber ?? 0);
+        p.seasons.set(s, (p.seasons.get(s) ?? 0) + 1);
+        if (!e.UserData?.Played) p.unwatched += 1;
+      }
+      return series
+        .map((s) => {
+          const p = per.get(s.Id);
+          const seasons = [...(p?.seasons ?? [])].sort((a, b) => a[0] - b[0]);
+          return {
+            title: clean(s.Name, 160),
+            year: yr(s),
+            episodes: seasons.reduce((n, [, c]) => n + c, 0),
+            seasons: seasons.map(([n, c]) => `${n === 0 ? "Specials" : `S${n}`} ${c}`).join(", "),
+            unwatched: p?.unwatched ?? 0,
+          };
+        })
+        .sort(byTitle);
+    }
+    const [albums, tracks] = await Promise.all([items("MusicAlbum", { Fields: "AlbumArtist" }), items("Audio")]);
+    const count = new Map<string, number>();
+    for (const t of tracks) if (t.AlbumId) count.set(t.AlbumId, (count.get(t.AlbumId) ?? 0) + 1);
+    return albums
+      .map((a) => ({ artist: clean(a.AlbumArtist ?? a.AlbumArtists?.[0]?.Name ?? "", 120), album: clean(a.Name, 160), year: yr(a), tracks: count.get(a.Id) ?? 0 }))
+      .sort((a, b) => a.artist.localeCompare(b.artist) || (a.year ?? 0) - (b.year ?? 0) || a.album.localeCompare(b.album));
   }
 
   async nowPlaying(): Promise<Session[]> {

@@ -66,15 +66,15 @@ async function connect(deps: Deps) {
 }
 
 describe("tool catalogue", () => {
-  test("exposes exactly the fourteen tools with correct annotations", async () => {
+  test("exposes exactly the fifteen tools with correct annotations", async () => {
     const { client } = await connect(setup().deps);
     const { tools } = await client.listTools();
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
     expect(Object.keys(byName).sort()).toEqual([
-      "disk_usage", "get_queue", "get_status", "mark_watched", "next_up", "now_playing", "recently_added",
+      "disk_usage", "get_queue", "get_status", "list_library", "mark_watched", "next_up", "now_playing", "recently_added",
       "request_album", "request_media", "retry_search", "search_media", "search_music", "server_stats", "why_stuck",
     ]);
-    for (const n of ["search_media", "get_status", "get_queue", "recently_added", "now_playing", "search_music", "next_up", "why_stuck", "server_stats", "disk_usage"]) {
+    for (const n of ["search_media", "get_status", "get_queue", "list_library", "recently_added", "now_playing", "search_music", "next_up", "why_stuck", "server_stats", "disk_usage"]) {
       expect(byName[n]!.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true });
     }
     for (const n of ["request_media", "retry_search", "request_album", "mark_watched"]) {
@@ -355,6 +355,59 @@ describe("get_queue / recently_added / now_playing", () => {
   test("now_playing with nobody watching", async () => {
     const r = await (await connect(setup().deps)).call("now_playing");
     expect(r.summary).toBe("Nobody is watching right now.");
+  });
+});
+
+describe("list_library", () => {
+  const lib = (u: URL) => {
+    const t = u.searchParams.get("IncludeItemTypes");
+    if (t === "Movie") return { Items: [{ Name: "Song to Song", ProductionYear: 2017, UserData: { Played: true } }, { Name: "Akira", ProductionYear: 1988, UserData: { Played: false } }] };
+    if (t === "Series") return { Items: [{ Id: "s1", Name: "Monster", ProductionYear: 2004 }, { Id: "s2", Name: "Empty Show" }] };
+    if (t === "Episode") {
+      return { Items: [
+        { SeriesId: "s1", ParentIndexNumber: 1, UserData: { Played: true } },
+        { SeriesId: "s1", ParentIndexNumber: 1, UserData: { Played: false } },
+        { SeriesId: "s1", ParentIndexNumber: 0, UserData: { Played: false } },
+      ] };
+    }
+    if (t === "MusicAlbum") return { Items: [{ Id: "a2", Name: "Wellnxss", AlbumArtist: "Last Dinosaurs", ProductionYear: 2026 }, { Id: "a1", Name: "Wellness", AlbumArtist: "Last Dinosaurs", ProductionYear: 2015 }, { Id: "a3", Name: "Odyssey", AlbumArtist: "HOME", ProductionYear: 2014 }] };
+    if (t === "Audio") return { Items: [{ AlbumId: "a1" }, { AlbumId: "a1" }, { AlbumId: "a2" }] };
+    return { Items: [] };
+  };
+  const conn = async () => (await connect(setup({ jellyfin: { "GET /Items": lib } }).deps)).call;
+
+  test("movies: one library only, sorted, with watched state", async () => {
+    const r = await (await conn())("list_library", { kind: "movies" });
+    expect(r.summary).toBe("movies: 2 movies.");
+    expect(r.data.rows).toEqual([{ title: "Akira", year: 1988, watched: false }, { title: "Song to Song", year: 2017, watched: true }]);
+  });
+
+  test("tv: episodes on disk per season and unwatched count", async () => {
+    const r = await (await conn())("list_library", { kind: "tv" });
+    expect(r.data.rows).toEqual([
+      { title: "Empty Show", year: null, episodes: 0, seasons: "", unwatched: 0 },
+      { title: "Monster", year: 2004, episodes: 3, seasons: "Specials 1, S1 2", unwatched: 2 },
+    ]);
+  });
+
+  test("music: artist, then year; filter matches artist or album", async () => {
+    const call = await conn();
+    const all = await call("list_library", { kind: "music" });
+    expect(all.data.rows.map((x: any) => x.album)).toEqual(["Odyssey", "Wellness", "Wellnxss"]);
+    expect(all.data.rows[1]).toEqual({ artist: "Last Dinosaurs", album: "Wellness", year: 2015, tracks: 2 });
+    const f = await call("list_library", { kind: "music", filter: "last dino" });
+    expect(f.data.total).toBe(2);
+    expect(f.summary).toBe('music: 2 albums matching "last dino".');
+  });
+
+  test("paging", async () => {
+    const call = await conn();
+    const p1 = await call("list_library", { kind: "music", limit: 2 });
+    expect(p1.summary).toBe("music: 3 albums. Showing 1-2; pass offset 2 for more.");
+    const p2 = await call("list_library", { kind: "music", limit: 2, offset: 2 });
+    expect(p2.summary).toBe("music: 3 albums. Showing 3-3.");
+    const past = await call("list_library", { kind: "music", offset: 9 });
+    expect(past.summary).toBe("music: 3 albums. Offset 9 is past the end.");
   });
 });
 

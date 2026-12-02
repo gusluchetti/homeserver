@@ -233,7 +233,7 @@ services:
     <<: *common
     container_name: media-mcp
     build: ./media-mcp
-    image: media-mcp:0.2.0
+    image: media-mcp:0.3.0
     user: "${PUID}:${PGID}"
     environment:
       TZ: ${TZ}
