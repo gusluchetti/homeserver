@@ -296,7 +296,7 @@ services:
     <<: *common
     container_name: homestats
     build: ./homestats
-    image: homestats:0.1.0
+    image: homestats:0.1.1
     user: "${PUID}:${PGID}"
     networks: [media, dockerapi]
     dns: [1.1.1.1, 1.0.0.1]
@@ -329,9 +329,73 @@ services:
     security_opt: ["no-new-privileges:true"]
     # No published port: media-mcp reads stats over the media network (bearer token).
 
+  # ── RSS reader and digest email ──────────────────────────────────────────
+  miniflux-db:
+    <<: *common
+    container_name: miniflux-db
+    image: postgres:19.0-alpine
+    environment:
+      POSTGRES_USER: miniflux
+      POSTGRES_PASSWORD: ${MINIFLUX_DB_PASSWORD}
+      POSTGRES_DB: miniflux
+    volumes:
+      - miniflux_db:/var/lib/postgresql   # Docker volume: Postgres manages its own file ownership
+    healthcheck: { <<: *hc, start_period: 30s, test: ["CMD", "pg_isready", "-U", "miniflux"] }
+
+  miniflux:
+    <<: *common
+    container_name: miniflux
+    image: miniflux/miniflux:2.3.6
+    dns: [1.1.1.1, 1.0.0.1]           # the default DNS blocks some feeds (hltv.org)
+    environment:
+      TZ: ${TZ}
+      DATABASE_URL: postgres://miniflux:${MINIFLUX_DB_PASSWORD}@miniflux-db/miniflux?sslmode=disable
+      RUN_MIGRATIONS: "1"
+      CREATE_ADMIN: "1"
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: ${MINIFLUX_ADMIN_PASSWORD}
+      BASE_URL: https://rss.${HOME_DOMAIN}
+      POLLING_FREQUENCY: "30"           # minutes between checks of each feed
+    ports:
+      - ${BIND_ADDR}:8085:8080
+    healthcheck: { <<: *hc, start_period: 30s, test: ["CMD", "/usr/bin/miniflux", "-healthcheck", "auto"] }
+    depends_on: [miniflux-db]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Tuesday and Thursday email: headlines and links from Miniflux since the last digest.
+  digest:
+    <<: *common
+    container_name: digest
+    build: ./digest
+    image: digest:0.1.1
+    dns: [1.1.1.1, 1.0.0.1]           # the default DNS blocks some feeds (hltv.org)
+    user: "${PUID}:${PGID}"
+    environment:
+      TZ: ${TZ}
+      STATE_DIR: /state
+      MINIFLUX_URL: http://miniflux:8080
+      MINIFLUX_API_KEY: ${MINIFLUX_API_KEY}
+      MINIFLUX_PUBLIC_URL: https://rss.${HOME_DOMAIN}
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      DIGEST_FROM: ${REPORT_FROM}
+      DIGEST_TO: ${REPORT_TO}
+      DIGEST_DAYS: ${DIGEST_DAYS:-2,4}        # ISO weekdays: 1 = Monday
+      DIGEST_HOUR: ${DIGEST_HOUR:-8}
+      DIGEST_SECTIONS: ${DIGEST_SECTIONS:-}   # category order and limits, see .env.example
+    volumes:
+      - ${APPDATA}/digest:/state        # when the last digest went out
+    depends_on: [miniflux]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
 volumes:
   caddy_data:
   caddy_config:
+  miniflux_db:
 
 networks:
   media:

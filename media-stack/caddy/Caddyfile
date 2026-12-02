@@ -36,3 +36,7 @@ qbit.{$HOME_DOMAIN} {
 	import secure
 	reverse_proxy qbittorrent:8081
 }
+rss.{$HOME_DOMAIN} {
+	import secure
+	reverse_proxy miniflux:8080
+}

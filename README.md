@@ -8,7 +8,7 @@ instance for Steam card idling.
 
 | path | what's in it |
 | --- | --- |
-| `media-stack/` | Jellyfin, Seerr, Sonarr, Radarr, Lidarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr, Recyclarr, slskd and Soularr for Soulseek, Caddy, cloudflared, plus two small apps of my own: `media-mcp`, a Claude connector, and `homestats`, which collects metrics and sends a weekly email and alerts |
+| `media-stack/` | Jellyfin, Seerr, Sonarr, Radarr, Lidarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr, Recyclarr, slskd and Soularr for Soulseek, Miniflux for RSS, Caddy, cloudflared, plus three small apps of my own: `media-mcp`, a Claude connector; `homestats`, which collects metrics and sends a weekly email and alerts; and `digest`, a twice-weekly email of headlines from Miniflux |
 | `asf/` | ArchiSteamFarm |
 
 ## running
@@ -42,6 +42,7 @@ again safely with `python3 -I scripts/<name>.py`. They read keys from `.env` and
 | `configure-jellyfin-refresh.py` | Sonarr and Radarr tell Jellyfin to rescan after each import |
 | `configure-soulseek.py` | Soularr looks for Lidarr's missing albums on Soulseek, with the same quality rule |
 | `configure-jellyfin-lyrics.py` | downloads lyrics for all music as `.lrc` files next to the tracks |
+| `configure-miniflux.py` | Miniflux: passwords, the digest's API key, and the feeds in `config/miniflux/feeds.txt` |
 
 ## access
 

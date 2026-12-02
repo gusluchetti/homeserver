@@ -67,62 +67,101 @@ export function renderText(r: Report): string {
 }
 
 // ---- HTML email ---------------------------------------------------------------------------------
+// Built for phones first: one column, tiles that wrap (3 per row on a phone, 5 on desktop), tables of at most
+// 4 columns, 14px+ text. The <style> block only trims padding on small screens; everything else is inline.
 
-const C = { ink: "#1f2328", muted: "#656d76", line: "#d8dee4", bg: "#f6f8fa", good: "#1a7f37", warn: "#9a6700", bad: "#cf222e", accent: "#0969da" };
+const C = { ink: "#1f2328", muted: "#656d76", line: "#d8dee4", bg: "#f6f8fa", page: "#eef1f4", good: "#1a7f37", warn: "#9a6700", bad: "#cf222e" };
+const SERVICES_SHOWN = 8;
+const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 
 function tile(label: string, value: string, sub: string, color = C.ink): string {
-  return `<td style="padding:12px 14px;background:${C.bg};border-radius:8px;vertical-align:top;width:20%">
-<div style="font-size:12px;color:${C.muted};text-transform:uppercase;letter-spacing:.04em">${esc(label)}</div>
-<div style="font-size:22px;font-weight:600;color:${color};margin-top:2px">${esc(value)}</div>
-<div style="font-size:12px;color:${C.muted};margin-top:2px">${esc(sub)}</div></td>`;
+  return `<div class="tile" style="display:inline-block;vertical-align:top;width:104px;margin:0 6px 8px 0;padding:10px 12px;background:${C.bg};border-radius:8px">
+<div style="font-size:11px;color:${C.muted};text-transform:uppercase;letter-spacing:.04em;white-space:nowrap">${esc(label)}</div>
+<div style="font-size:21px;font-weight:600;color:${color};margin-top:2px;white-space:nowrap">${esc(value)}</div>
+<div style="font-size:11px;color:${C.muted};margin-top:2px">${esc(sub) || "&nbsp;"}</div></div>`;
 }
 
-const h2 = (t: string) => `<h2 style="font-size:15px;margin:28px 0 8px;color:${C.ink};border-bottom:1px solid ${C.line};padding-bottom:6px">${esc(t)}</h2>`;
+const h2 = (t: string) => `<h2 style="font-size:16px;margin:26px 0 8px;color:${C.ink};border-bottom:1px solid ${C.line};padding-bottom:6px">${esc(t)}</h2>`;
 
+/** Simple table; columns from alignRightFrom on are right-aligned numbers. Cells may hold a second, muted line after "\n". */
 function table(head: string[], rows: string[][], alignRightFrom = 1): string {
-  const th = head.map((h, i) => `<th style="text-align:${i >= alignRightFrom ? "right" : "left"};font-weight:600;color:${C.muted};font-size:12px;padding:4px 8px">${esc(h)}</th>`).join("");
+  const align = (i: number) => (i >= alignRightFrom ? "right" : "left");
+  const cell = (c: string) => {
+    const [main, sub] = c.split("\n");
+    return esc(main) + (sub ? `<div style="font-size:12px;color:${C.muted}">${esc(sub)}</div>` : "");
+  };
+  const th = head.map((h, i) => `<th style="text-align:${align(i)};font-weight:600;color:${C.muted};font-size:12px;padding:4px 6px">${esc(h)}</th>`).join("");
   const tr = rows
-    .map((r) => `<tr>${r.map((c, i) => `<td style="text-align:${i >= alignRightFrom ? "right" : "left"};padding:4px 8px;border-top:1px solid ${C.line};font-variant-numeric:tabular-nums">${esc(c)}</td>`).join("")}</tr>`)
+    .map((r) => `<tr>${r.map((c, i) => `<td style="text-align:${align(i)};padding:6px;border-top:1px solid ${C.line};vertical-align:top;font-variant-numeric:tabular-nums${i >= alignRightFrom ? ";white-space:nowrap" : ""}">${cell(c)}</td>`).join("")}</tr>`)
     .join("");
-  return `<table style="width:100%;border-collapse:collapse;font-size:13px"><tr>${th}</tr>${tr}</table>`;
+  return `<table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px"><tr>${th}</tr>${tr}</table>`;
 }
 
 const deltaShort = (cur: number | null, prev: number | null | undefined, unit: string): string => {
   if (cur === null || prev === null || prev === undefined) return "";
   const d = Math.round((cur - prev) * 10) / 10;
-  return d === 0 ? "same as previous" : `${d > 0 ? "↑" : "↓"} ${Math.abs(d)}${unit} vs previous`;
+  return d === 0 ? "same as before" : `${d > 0 ? "↑" : "↓"} ${Math.abs(d)}${unit} vs before`;
 };
+
+function head(title: string): string {
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only">
+<title>${esc(title)}</title>
+<style>
+:root { color-scheme: light only; }
+@media (max-width: 480px) {
+  .outer { padding: 0 !important; }
+  .inner { padding: 16px 14px !important; }
+  .tile { width: 26% !important; margin-right: 4px !important; padding: 8px 8px !important; }
+}
+</style></head><body style="margin:0;padding:0;background:${C.page};-webkit-text-size-adjust:100%">`;
+}
 
 export function renderHtml(r: Report): string {
   const p = r.previous;
   const up = r.host.uptimePct;
   const upColor = up === null ? C.ink : up >= 99.5 ? C.good : up >= 95 ? C.warn : C.bad;
-  const p1 = `<p style="margin:6px 0;font-size:13px;line-height:1.5">`;
-  const parts: string[] = [];
-  parts.push(`<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:${C.ink};max-width:680px;margin:0 auto;padding:20px">`);
-  parts.push(`<h1 style="font-size:20px;margin:0">Home server: ${esc(r.range.label)}</h1>`);
-  parts.push(`<div style="color:${C.muted};font-size:13px;margin:4px 0 16px">${r.range.partial ? "Partial period. " : ""}${r.range.coveredFrom ? `Data starts ${esc(r.range.coveredFrom)}.` : ""}</div>`);
-  parts.push(`<table style="width:100%;border-collapse:separate;border-spacing:6px"><tr>
-${tile("Uptime", v(up, "%"), deltaShort(up, p?.uptimePct, " pts") || `${r.host.reboots} reboot(s)`, upColor)}
-${tile("CPU avg", v(r.host.cpu.avg, "%"), `peak ${v(r.host.cpu.max, "%")}`)}
-${tile("GPU avg", v(r.host.gpu.avg, "%"), `peak ${v(r.host.gpu.max, "%")}`)}
-${tile("Watched", `${r.watching.hours} h`, deltaShort(r.watching.hours, p?.watchHours, " h"))}
-${tile("Disk free", v(r.disk.freeGb, " GB"), r.disk.weeksUntilFull ? `full in ~${r.disk.weeksUntilFull} wk` : v(r.disk.freePct, "%"))}
-</tr></table>`);
+  const p1 = `<p style="margin:6px 0;font-size:14px;line-height:1.55">`;
+  const title = `Home server: ${r.range.label}`;
+  const parts: string[] = [head(title)];
+  parts.push(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.page}"><tr><td align="center" class="outer" style="padding:20px 10px">`);
+  parts.push(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border:1px solid ${C.line};border-radius:10px"><tr><td class="inner" style="padding:22px 24px;font-family:${FONT};color:${C.ink}">`);
+  parts.push(`<h1 style="font-size:20px;margin:0">${esc(title)}</h1>`);
+  const note = `${r.range.partial ? "Partial period. " : ""}${r.range.coveredFrom ? `Data starts ${r.range.coveredFrom}.` : ""}`;
+  parts.push(`<div style="color:${C.muted};font-size:13px;margin:4px 0 14px">${esc(note) || "&nbsp;"}</div>`);
+  parts.push(
+    `<div>` +
+      tile("Uptime", v(up, "%"), deltaShort(up, p?.uptimePct, " pts") || `${r.host.reboots} reboot(s)`, upColor) +
+      tile("CPU avg", v(r.host.cpu.avg, "%"), `peak ${v(r.host.cpu.max, "%")}`) +
+      tile("GPU avg", v(r.host.gpu.avg, "%"), `peak ${v(r.host.gpu.max, "%")}`) +
+      tile("Watched", `${r.watching.hours} h`, deltaShort(r.watching.hours, p?.watchHours, " h")) +
+      tile("Disk free", v(r.disk.freeGb, " GB"), r.disk.weeksUntilFull ? `full in ~${r.disk.weeksUntilFull} wk` : v(r.disk.freePct, "%")) +
+      `</div>`,
+  );
 
   parts.push(h2("Uptime and incidents"));
   parts.push(`${p1}Server offline ${esc(fmtDuration(r.host.downMinutes))}, ${r.host.reboots} reboot(s)${r.host.batteryMinutes ? `, ${esc(fmtDuration(r.host.batteryMinutes))} on battery` : ""}.</p>`);
   if (r.incidents.length) {
-    parts.push(table(["What", "From", "To", "Duration"], r.incidents.map((i) => [i.kind === "service_down" ? `${i.subject} down` : (INCIDENT_LABEL[i.kind] ?? i.kind), i.start, i.end ?? "ongoing", fmtDuration(i.minutes)]), 3));
+    parts.push(
+      table(
+        ["What", "Duration"],
+        r.incidents.map((i) => [`${i.kind === "service_down" ? `${i.subject} down` : (INCIDENT_LABEL[i.kind] ?? i.kind)}\n${i.start} → ${i.end ?? "ongoing"}`, fmtDuration(i.minutes)]),
+      ),
+    );
   } else parts.push(`${p1}<span style="color:${C.good}">No incidents.</span></p>`);
 
+  // Phones get a short table: the busiest services plus any that were down; the rest are listed by name.
+  const shown = r.services.filter((s, i) => i < SERVICES_SHOWN || (s.uptimePct ?? 100) < 100);
+  const rest = r.services.filter((s) => !shown.includes(s));
   parts.push(h2("Services"));
   parts.push(
     table(
-      ["Service", "Uptime", "CPU avg", "CPU peak", "RAM avg", "Net in", "Net out"],
-      r.services.map((s) => [s.name, v(s.uptimePct, "%"), v(s.cpuAvg, "%"), v(s.cpuMax, "%"), v(s.memAvgMb, " MB"), `${s.rxGb} GB`, `${s.txGb} GB`]),
+      ["Service", "Uptime", "CPU avg", "RAM"],
+      shown.map((s) => [`${s.name}\nCPU peak ${v(s.cpuMax, "%")}`, v(s.uptimePct, "%"), v(s.cpuAvg, "%"), v(s.memAvgMb, " MB")]),
     ),
   );
+  if (rest.length) parts.push(`${p1}<span style="color:${C.muted}">Also running, 100% uptime: ${rest.map((s) => esc(s.name)).join(", ")}.</span></p>`);
 
   parts.push(h2("Performance"));
   parts.push(`${p1}<b>CPU</b> avg ${v(r.host.cpu.avg, "%")}, peak ${v(r.host.cpu.max, "%")}, load ${v(r.host.load.avg)}; busiest hour ${esc(r.host.cpu.busiestHour ?? "n/a")}.<br>
@@ -142,8 +181,9 @@ ${tile("Disk free", v(r.disk.freeGb, " GB"), r.disk.weeksUntilFull ? `full in ~$
   if (r.library.movies.length) parts.push(`${p1}<b>Movies</b>: ${r.library.movies.map(esc).join(", ")}</p>`);
   if (r.library.shows.length) parts.push(`${p1}<b>Shows</b>: ${r.library.shows.map((s) => `${esc(s.series)} (${s.episodes} ep)`).join(", ")}</p>`);
   if (r.library.albums.length) parts.push(`${p1}<b>Albums</b>: ${r.library.albums.map(esc).join(", ")}</p>`);
-  if (r.library.requests.length) parts.push(table(["Request", "Type", "Status", "When"], r.library.requests.map((q) => [q.title, q.kind, q.status, q.at]), 9));
+  if (r.library.requests.length) parts.push(table(["Request", "Status"], r.library.requests.map((q) => [`${q.title}\n${q.kind}, ${q.at}`, q.status])));
 
-  parts.push(`<p style="color:${C.muted};font-size:12px;margin-top:28px">Sent by homestats. Ask Claude "how was the server on &lt;day&gt;?" for any other period.</p></div>`);
+  parts.push(`<p style="color:${C.muted};font-size:12px;margin:26px 0 0">Sent by homestats. Ask Claude "how was the server on &lt;day&gt;?" for any other period.</p>`);
+  parts.push(`</td></tr></table></td></tr></table></body></html>`);
   return parts.join("\n");
 }

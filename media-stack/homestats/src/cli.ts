@@ -4,6 +4,7 @@
  *   bun run report --date 2026-12-01
  *   bun run report --from 2026-11-24 --to 2026-11-30 [--send]
  *   bun run report --last-week [--send]
+ *   bun run report --html                prints the email HTML instead of text
  *   bun run report --test-alert          sends a test alert email
  */
 import { parseArgs } from "node:util";
@@ -22,6 +23,7 @@ const { values } = parseArgs({
     "last-week": { type: "boolean" },
     send: { type: "boolean" },
     json: { type: "boolean" },
+    html: { type: "boolean" },
     "test-alert": { type: "boolean" },
   },
 });
@@ -41,7 +43,7 @@ let from = values.date ?? values.from ?? dayKey(config.timezone, now);
 let to = values.date ?? values.to ?? from;
 if (values["last-week"]) ({ from, to } = previousWeek(config.timezone, now));
 const report = buildReport(db, config.timezone, from, to, now);
-console.log(values.json ? JSON.stringify(report, null, 2) : renderText(report));
+console.log(values.json ? JSON.stringify(report, null, 2) : values.html ? renderHtml(report) : renderText(report));
 if (values.send) {
   await mail({ subject: `[homeserver] Report ${report.range.label}`, text: renderText(report), html: renderHtml(report) });
   console.log(`\nsent to ${config.mail.to}`);

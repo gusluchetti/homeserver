@@ -1,0 +1,34 @@
+# Feeds that scripts/configure-miniflux.py adds to Miniflux. One per line:
+#   category | short name | feed URL | optional filter
+# The filter is "keep:" or "block:" followed by Miniflux entry rules (https://miniflux.app/docs/rules.html),
+# e.g. keep:EntryTitle=(?i)invite or block:EntryURL=/video/
+# Categories are created as needed; the digest's sections are these categories (order: DIGEST_SECTIONS in .env).
+# Running the script again updates names, categories and filters. Feeds added by hand in Miniflux are left alone,
+# and removing a line here does not remove the feed.
+
+CS2             | HLTV               | https://www.hltv.org/rss/news
+CS2             | CS2 updates        | https://store.steampowered.com/feeds/news/app/730/
+
+Esports         | VLR.gg             | https://www.vlr.gg/rss
+Esports         | Esports News UK    | https://esports-news.co.uk/feed/       | keep:EntryTitle=(?i)(rocket league|rlcs|\btft\b|teamfight|valorant|\bvct\b|league of legends|\blol\b|\blck\b|\blec\b|\blpl\b|\bcblol\b|worlds|\bmsi\b|faker)
+Esports         | Dexerto            | https://www.dexerto.com/feed/category/esports/| keep:EntryTitle=(?i)(rocket league|rlcs|\btft\b|teamfight|valorant|\bvct\b|league of legends|\blol\b|\blck\b|\blec\b|\blpl\b|\bcblol\b|worlds|\bmsi\b|faker)
+Esports         | EsportsTales TFT   | https://www.esportstales.com/teamfight-tactics?format=RSS
+Esports         | Esports Insider    | https://esportsinsider.com/feed      | keep:EntryTitle=(?i)(rocket league|rlcs|\btft\b|teamfight|valorant|\bvct\b|league of legends|\blol\b|\blck\b|\blec\b|\blpl\b|\bcblol\b|worlds|\bmsi\b|faker)
+Esports         | esports.gg         | https://esports.gg/feed/             | keep:EntryTitle=(?i)(rocket league|rlcs|\btft\b|teamfight|valorant|\bvct\b|league of legends|\blol\b|\blck\b|\blec\b|\blpl\b|\bcblol\b|worlds|\bmsi\b|faker)
+
+PC gaming       | Rock Paper Shotgun | https://www.rockpapershotgun.com/feed
+PC gaming       | Eurogamer          | https://www.eurogamer.net/feed
+PC gaming       | GamingOnLinux      | https://www.gamingonlinux.com/article_rss.php
+
+Tracker signups | Opentrackers       | https://opentrackers.org/feed/ | keep:EntryTitle=(?i)(open|signup|sign-up|invite|registration)
+
+Brazil          | g1 Política        | https://g1.globo.com/rss/g1/politica/
+Brazil          | Agência Brasil     | https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml
+Brazil          | Poder360           | https://www.poder360.com.br/feed/
+
+World           | BBC World          | https://feeds.bbci.co.uk/news/world/rss.xml | block:EntryURL=/videos?/
+World           | Al Jazeera         | https://www.aljazeera.com/xml/rss/all.xml   | block:EntryURL=/videos?/
+
+Hacker News     | Hacker News        | https://hnrss.org/best
+
+xkcd            | xkcd               | https://xkcd.com/atom.xml

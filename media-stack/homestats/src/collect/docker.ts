@@ -52,6 +52,8 @@ export class DockerCollector {
     await Promise.all(
       (list ?? []).map(async (c) => {
         const name = String(c.Names?.[0] ?? c.Id).replace(/^\//, "");
+        // While compose replaces a container, the old one briefly runs as "<12 hex>_<name>". It's not a service.
+        if (/^[0-9a-f]{12}_/.test(name)) return;
         const state = String(c.State ?? "unknown");
         const health = parseHealth(String(c.Status ?? ""));
         const s: ContainerSample = { name, state, health, up: isUp(state, health), cpu: null, mem: null, rx: null, tx: null };
