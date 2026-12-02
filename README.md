@@ -25,6 +25,21 @@ The media stack keeps config under `/home/lab/appdata` and media + torrents unde
 existing files are root-owned), and the NVIDIA GPU is passed to Jellyfin and homestats through CDI
 (`nvidia-container-toolkit`).
 
+### app setup
+
+App settings that aren't in compose live in idempotent scripts under `media-stack/scripts/`
+(`python3 -I scripts/<name>.py`; they read keys from `.env` and print no secrets):
+
+| script | sets up |
+| --- | --- |
+| `configure-anime-tags.py` | `anime` tag applied automatically in Sonarr/Radarr (anime stays in `tv`/`movies`) |
+| `block-dubs-anime.py` | blocks Spanish/Portuguese dub-only anime releases |
+| `configure-seerr.py` | Seerr's Sonarr/Radarr servers and anime routing |
+| `configure-lidarr.py` | Lidarr: FLAC with MP3 320 fallback, albums + EPs, qBittorrent, Prowlarr |
+| `configure-qbittorrent.py` | seeding: *arr torrents removed at ratio 2.00 or 30 days (library copies are hardlinks); tag `keep` = never |
+| `configure-bazarr.py` | subtitles: anime gets Japanese + English, everything else English |
+| `configure-jellyfin-refresh.py` | Sonarr/Radarr/Lidarr refresh Jellyfin after every import |
+
 ## access
 
 | what | how |
