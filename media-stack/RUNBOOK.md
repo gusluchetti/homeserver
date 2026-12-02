@@ -40,5 +40,6 @@
 - Older non-anime shows are often only on Blu-ray; the TRaSH WEB-1080p profile rejects those. Use profile "HD-1080p" (or "HD - 720p/1080p") for such a series in Sonarr.
 
 ## Upgrades
-- Done 2026-12-02: Sonarr 4.0.20, Prowlarr 3.1.0, Radarr 7.0.3, Jellyfin 10.10.7 (data verified after each).
-- Jellyfin 12.x (current): needs AniDB/AniList plugins removed first and re-added after, a full config copy, and a full library scan after. Pre-upgrade DB copy kept in `/home/lab/appdata/.upgrade-copies/jellyfin-20261202/`.
+- Done 2026-12-02: Sonarr 4.0.20, Prowlarr 3.1.0, Radarr 7.0.3, Jellyfin 10.10.3 -> 10.10.7 -> 12.4 (data, watch history and resume points verified after each).
+- Jellyfin 12.4: AniDB 13 / AniList 15 reinstalled from the stable repo. Pre-upgrade copies in `/home/lab/appdata/.upgrade-copies/` (jellyfin-*, jellyfin-full-*, jellyfin-old-plugins); delete once the phone/desktop apps are confirmed working.
+- Future Jellyfin majors: read the release notes for plugin removal and required rescans first.
