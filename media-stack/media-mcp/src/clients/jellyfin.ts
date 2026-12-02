@@ -16,6 +16,14 @@ export interface Session {
   paused: boolean;
 }
 
+export interface LibraryMatch {
+  inLibrary: boolean;
+  episodes?: number;
+  /** Episodes present per season (series only). */
+  seasons?: { season: number; episodes: number }[];
+  matchedBy?: "tmdb" | "title";
+}
+
 export class JellyfinClient extends JsonClient {
   constructor(opts: ClientOptions) {
     super("Jellyfin", opts, (key) => ({ Authorization: `MediaBrowser Token="${key}"` }));
@@ -76,7 +84,7 @@ export class JellyfinClient extends JsonClient {
   async findInLibrary(
     type: "movie" | "tv",
     q: { tmdbId: number; titles: string[]; year: number | null },
-  ): Promise<{ inLibrary: boolean; episodes?: number; matchedBy?: "tmdb" | "title" }> {
+  ): Promise<LibraryMatch> {
     const norm = (t: string) => t.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "");
     const wanted = new Set(q.titles.filter(Boolean).map(norm));
     const seen = new Map<string, any>();
@@ -104,12 +112,22 @@ export class JellyfinClient extends JsonClient {
     }
     if (!item) return { inLibrary: false };
     if (type === "movie") return { inLibrary: true, matchedBy };
-    const eps = await this.request<{ TotalRecordCount?: number }>("GET", "/Items", {
+    // Only episodes that have a file (IsMissing=false), grouped by season, so a stray season is never
+    // mistaken for the one the user asked about.
+    const eps = await this.request<{ Items?: any[]; TotalRecordCount?: number }>("GET", "/Items", {
       Recursive: "true",
       ParentId: item.Id,
       IncludeItemTypes: "Episode",
-      Limit: 0,
+      IsMissing: "false",
+      Fields: "ParentIndexNumber",
+      Limit: 5000,
     });
-    return { inLibrary: true, episodes: Number(eps?.TotalRecordCount ?? 0), matchedBy };
+    const bySeason = new Map<number, number>();
+    for (const e of eps?.Items ?? []) {
+      const n = Number(e.ParentIndexNumber);
+      if (Number.isInteger(n)) bySeason.set(n, (bySeason.get(n) ?? 0) + 1);
+    }
+    const seasons = [...bySeason].sort((a, b) => a[0] - b[0]).map(([season, episodes]) => ({ season, episodes }));
+    return { inLibrary: true, episodes: Number(eps?.TotalRecordCount ?? eps?.Items?.length ?? 0), seasons, matchedBy };
   }
 }

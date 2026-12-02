@@ -129,22 +129,24 @@ const todaysRequests = (deps: Deps): number =>
 
 interface LibraryState {
   inLibrary: boolean;
-  /** Everything that exists/aired is already on disk or in Jellyfin: nothing left to download. */
+  /** Everything asked about (whole show, or the given seasons) is already on disk or in Jellyfin. */
   complete: boolean;
   label: string;
-  jellyfinEpisodes?: number;
-  downloaded?: number;
-  total?: number;
+  /** Episodes present per season, merged from Jellyfin and Sonarr (max of the two). */
+  seasons?: { season: number; have: number; total?: number }[];
   /** Services that could not be reached; presence is then unknown rather than "absent". */
   unavailable: string[];
 }
+
+const fmtSeasons = (xs: { season: number; have: number; total?: number }[]) =>
+  xs.filter((x) => x.have > 0).map((x) => `S${x.season} ${x.have}${x.total ? `/${x.total}` : ""}`).join(", ");
 
 async function libraryState(
   deps: Deps,
   tmdbId: number,
   type: MediaType,
-  ref: { title: string; originalTitle: string; year: number | null },
-  knownEpisodeTotal?: number,
+  ref: { title: string; originalTitle: string; year: number | null; seasons?: { seasonNumber: number; episodeCount?: number }[] },
+  wantedSeasons?: number[],
 ): Promise<LibraryState> {
   const unavailable: string[] = [];
   const jf = await attempt(deps.jellyfin.findInLibrary(type, { tmdbId, titles: [ref.title, ref.originalTitle], year: ref.year }));
@@ -153,21 +155,28 @@ async function libraryState(
   if (type === "movie") {
     const m = await attempt(deps.radarr.movieByTmdb(tmdbId));
     if (m === undefined) unavailable.push("radarr");
-    const have = !!m?.hasFile;
-    const inLibrary = !!jf?.inLibrary || have;
+    const inLibrary = !!jf?.inLibrary || !!m?.hasFile;
     return { inLibrary, complete: inLibrary, label: inLibrary ? "in library" : "not in library", unavailable };
   }
 
   const s = await attempt(deps.sonarr.seriesByTmdb(tmdbId));
   if (s === undefined) unavailable.push("sonarr");
-  const downloaded = s?.episodeFileCount ?? 0;
-  const total = s?.episodeCount || knownEpisodeTotal || undefined;
-  const jfEps = jf?.inLibrary ? jf.episodes ?? 0 : 0;
-  const have = Math.max(downloaded, jfEps);
-  const inLibrary = have > 0 || !!jf?.inLibrary;
-  const complete = !!total && have >= total;
-  const label = inLibrary ? `in library (${have}${total ? `/${total}` : ""} eps)` : s ? "tracked in Sonarr, nothing downloaded yet" : "not in library";
-  return { inLibrary, complete, label, jellyfinEpisodes: jf?.inLibrary ? jfEps : undefined, downloaded: s ? downloaded : undefined, total, unavailable };
+  // Merge per-season presence; totals come from Sonarr, else TMDB (via Seerr). Specials (season 0) are ignored.
+  const map = new Map<number, { season: number; have: number; total?: number }>();
+  const at = (n: number) => map.get(n) ?? map.set(n, { season: n, have: 0 }).get(n)!;
+  for (const x of ref.seasons ?? []) if (x.seasonNumber > 0 && x.episodeCount) at(x.seasonNumber).total = x.episodeCount;
+  for (const x of s?.seasons ?? []) if (x.season > 0) { const e = at(x.season); e.have = Math.max(e.have, x.downloaded); if (x.total) e.total = x.total; }
+  for (const x of jf?.seasons ?? []) if (x.season > 0) { const e = at(x.season); e.have = Math.max(e.have, x.episodes); }
+  const seasons = [...map.values()].sort((a, b) => a.season - b.season);
+  // Without per-season data from Jellyfin (older servers), fall back to its show-level count.
+  const jfOnlyTotal = jf?.inLibrary && !jf.seasons?.length ? jf.episodes ?? 0 : 0;
+
+  const inLibrary = seasons.some((x) => x.have > 0) || jfOnlyTotal > 0;
+  const scope = wantedSeasons?.length ? seasons.filter((x) => wantedSeasons.includes(x.season)) : seasons;
+  const complete = scope.length > 0 && scope.every((x) => !!x.total && x.have >= x.total) && (!wantedSeasons?.length || scope.length === wantedSeasons.length);
+  const present = fmtSeasons(seasons);
+  const label = present ? `in library (${present})` : jfOnlyTotal ? `in library (${jfOnlyTotal} eps)` : s ? "tracked in Sonarr, nothing downloaded yet" : "not in library";
+  return { inLibrary, complete, label, seasons, unavailable };
 }
 
 // ---- registration ---------------------------------------------------------------------------
@@ -181,7 +190,7 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
     {
       title: "Search movies and series",
       description:
-        "Search TMDB through Seerr for a movie or TV series (anime included). Returns up to 8 candidates with tmdbId, type, year, anime flag, short overview and whether each is requested in Seerr, plus a `library` field (checked directly against Jellyfin and Sonarr/Radarr, e.g. \"in library (12/12 eps)\") that is accurate even when Seerr says not_requested. Use this before request_media." +
+        "Search TMDB through Seerr for a movie or TV series (anime included). Returns up to 8 candidates with tmdbId, type, year, anime flag, short overview and whether each is requested in Seerr, plus a `library` field (checked directly against Jellyfin and Sonarr/Radarr, e.g. \"in library (S1 25/25, S5 13/25)\", per season) that is accurate even when Seerr says not_requested. Use this before request_media." +
         untrusted,
       inputSchema: { query: z.string().min(1).max(200), type: typeEnum.optional() },
       annotations: { title: "Search movies and series", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -237,9 +246,10 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
           return { summary: `${label} is already ${state === "available" ? "available in Jellyfin" : "requested"}. Nothing to do.`, data: { title: details.title, state }, status: "refused" };
         }
 
-        const lib = await libraryState(deps, args.tmdbId, args.type, details, details.seasons.filter((x) => x.seasonNumber > 0).reduce((a, x) => a + (x.episodeCount ?? 0), 0));
+        const lib = await libraryState(deps, args.tmdbId, args.type, details, seasons);
         if (lib.complete) {
-          return { summary: `${label} is already fully in the library (${lib.label}). Nothing to do.`, data: { title: details.title, state: "in_library", library: lib.label }, status: "refused" };
+          const what = seasons ? `season${seasons.length === 1 ? "" : "s"} ${seasons.join(", ")} of ${label} ${seasons.length === 1 ? "is" : "are"}` : `${label} is`;
+          return { summary: `${what} already fully in the library (${lib.label}). Nothing to do.`, data: { title: details.title, state: "in_library", library: lib.label }, status: "refused" };
         }
 
         const used = todaysRequests(deps);
@@ -397,8 +407,12 @@ async function titleStatus(deps: Deps, tmdbId: number, type: MediaType, details:
     const q = await attempt(deps.sonarr.queue());
     if (s === undefined || q === undefined) unavailable.push("sonarr");
     if (s) {
-      arr = { service: "sonarr", seriesType: s.seriesType, monitored: s.monitored, episodes: s.episodeCount, downloaded: s.episodeFileCount, missing: s.missing };
-      progress = `${s.episodeFileCount}/${s.episodeCount} episodes downloaded`;
+      arr = {
+        service: "sonarr", seriesType: s.seriesType, monitored: s.monitored, episodes: s.episodeCount, downloaded: s.episodeFileCount, missing: s.missing,
+        seasons: s.seasons.filter((x) => x.season > 0).map((x) => ({ season: x.season, monitored: x.monitored, downloaded: x.downloaded, total: x.total })),
+      };
+      const mon = s.seasons.filter((x) => x.monitored && x.season > 0).map((x) => x.season);
+      progress = `${s.episodeFileCount}/${s.episodeCount} monitored episodes downloaded${mon.length ? ` (monitoring season${mon.length === 1 ? "" : "s"} ${mon.join(", ")})` : ""}`;
       queue = (q ?? []).filter((i) => i.seriesId === s.id).map(({ seriesId: _s, movieId: _m, ...rest }) => rest);
     }
   } else {
@@ -415,7 +429,8 @@ async function titleStatus(deps: Deps, tmdbId: number, type: MediaType, details:
   const parts = [seerr.status === "not_requested" && !arr ? "not requested" : seerr.status.replace("_", " ")];
   if (progress) parts.push(progress);
   if (queue.length) parts.push(`${queue.length} downloading (${Math.round(queue.reduce((a, i) => a + i.progressPct, 0) / queue.length)}% avg)`);
-  parts.push(jf?.inLibrary ? `playable in Jellyfin${jf.episodes !== undefined ? ` (${jf.episodes} episodes)` : ""}` : "not in Jellyfin yet");
+  const jfSeasons = (jf?.seasons ?? []).filter((x) => x.season > 0).map((x) => `S${x.season}: ${x.episodes}`).join(", ");
+  parts.push(jf?.inLibrary ? `playable in Jellyfin${jfSeasons ? ` (${jfSeasons} episodes)` : jf.episodes !== undefined ? ` (${jf.episodes} episodes)` : ""}` : "not in Jellyfin yet");
   return {
     summary: `${label} [${type}]: ${parts.join("; ")}.${unavailable.length ? ` (Could not reach: ${unavailable.join(", ")}.)` : ""}`,
     data: { tmdbId, type, title: details.title, year: details.year, anime: details.anime, seerr, arr, queue, jellyfin: jf ?? null, unavailable },

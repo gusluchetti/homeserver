@@ -123,12 +123,40 @@ describe("library awareness (Jellyfin + Sonarr/Radarr, regardless of Seerr)", ()
   });
 
   test("request_media refuses a series whose episodes are all downloaded in Sonarr", async () => {
-    const series = fx("sonarr-series").map((x: any) => (x.tmdbId === 30981 ? { ...x, statistics: { ...x.statistics, episodeCount: 74, episodeFileCount: 74 } } : x));
-    const { deps, seerrF } = setup({ seerr: { "GET /api/v1/tv/30981": notRequested() }, sonarr: { "GET /api/v3/series": series } });
+    const tv = notRequested();
+    tv.seasons = [{ seasonNumber: 1, episodeCount: 74 }];
+    const series = fx("sonarr-series").map((x: any) =>
+      x.tmdbId === 30981 ? { ...x, seasons: [{ seasonNumber: 1, monitored: true, statistics: { episodeFileCount: 74, totalEpisodeCount: 74 } }] } : x,
+    );
+    const { deps, seerrF } = setup({ seerr: { "GET /api/v1/tv/30981": tv }, sonarr: { "GET /api/v3/series": series } });
     const { call } = await connect(deps);
     const r = await call("request_media", { tmdbId: 30981, type: "tv" });
     expect(r.data.state).toBe("in_library");
     expect(seerrF.calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
+  test("asking for season 1 is not blocked by a different season already in Jellyfin (the '70s Show case)", async () => {
+    const tv = notRequested();
+    tv.seasons = [{ seasonNumber: 1, episodeCount: 25 }, { seasonNumber: 5, episodeCount: 25 }];
+    tv.mediaInfo = { status: 4, seasons: [{ seasonNumber: 5, status: 4 }], requests: [] };
+    const { deps, seerrF } = setup({
+      seerr: { "GET /api/v1/tv/30981": tv },
+      jellyfin: {
+        "GET /Items": (u: URL) =>
+          u.searchParams.has("ParentId")
+            ? { Items: Array.from({ length: 25 }, (_, i) => ({ Id: String(i), ParentIndexNumber: 5 })), TotalRecordCount: 25 }
+            : fx("jellyfin-search-monster"),
+      },
+    });
+    const { call } = await connect(deps);
+    const s = await call("search_media", { query: "Monster" });
+    expect(s.data.results.find((c: any) => c.tmdbId === 30981).library).toBe("in library (S5 25)");
+    const r = await call("request_media", { tmdbId: 30981, type: "tv", seasons: [1] });
+    expect(r.isError).toBe(false);
+    expect(seerrF.calls.at(-1)!.body.seasons).toEqual([1]);
+    const again = await call("request_media", { tmdbId: 30981, type: "tv", seasons: [5] });
+    expect(again.data.state).toBeDefined(); // season 5 is refused: already available/in library
+    expect(seerrF.calls.filter((c) => c.method === "POST").length).toBe(1);
   });
 
   test("a partially downloaded series can still be requested", async () => {

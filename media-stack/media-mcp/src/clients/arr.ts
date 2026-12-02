@@ -46,6 +46,8 @@ export interface SeriesInfo {
   episodeCount: number;
   missing: number;
   path: string;
+  /** Per season: files on disk vs episodes that exist (monitored or not). */
+  seasons: { season: number; downloaded: number; total: number; monitored: boolean }[];
 }
 
 export class SonarrClient extends JsonClient {
@@ -69,6 +71,12 @@ export class SonarrClient extends JsonClient {
       episodeCount: total,
       missing: Math.max(0, total - have),
       path: clean(s.path, 200),
+      seasons: (s.seasons ?? []).map((x: any) => ({
+        season: Number(x.seasonNumber),
+        downloaded: Number(x.statistics?.episodeFileCount ?? 0),
+        total: Number(x.statistics?.totalEpisodeCount ?? x.statistics?.episodeCount ?? 0),
+        monitored: !!x.monitored,
+      })),
     };
   }
 

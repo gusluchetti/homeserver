@@ -137,7 +137,21 @@ describe("Jellyfin", () => {
       "GET /Items": (u: URL) => (u.searchParams.has("ParentId") ? fx("jellyfin-episodes-monster") : fx("jellyfin-search-monster")),
     });
     const r = await new JellyfinClient(opts(f)).findInLibrary("tv", { tmdbId: 30981, titles: ["Monster", "MONSTER"], year: 2004 });
-    expect(r).toEqual({ inLibrary: true, episodes: 1, matchedBy: "title" });
+    expect(r).toEqual({ inLibrary: true, episodes: 1, seasons: [], matchedBy: "title" });
+  });
+
+  test("library lookup counts episodes per season, only ones with files", async () => {
+    let asked: URL | undefined;
+    const f = mockFetch({
+      "GET /Items": (u: URL) => {
+        if (!u.searchParams.has("ParentId")) return fx("jellyfin-search-monster");
+        asked = u;
+        return { Items: [5, 5, 5, 1].map((n, i) => ({ Id: String(i), ParentIndexNumber: n })), TotalRecordCount: 4 };
+      },
+    });
+    const r = await new JellyfinClient(opts(f)).findInLibrary("tv", { tmdbId: 30981, titles: ["Monster"], year: 2004 });
+    expect(asked!.searchParams.get("IsMissing")).toBe("false");
+    expect(r.seasons).toEqual([{ season: 1, episodes: 1 }, { season: 5, episodes: 3 }]);
   });
 
   test("library lookup prefers the TMDB id and does not match a different year", async () => {
