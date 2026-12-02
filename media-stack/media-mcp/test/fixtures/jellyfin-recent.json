@@ -1,0 +1,1833 @@
+{
+ "Items": [
+  {
+   "Name": "Downfall",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "83f4946d68d9074bb6a8dcc3453e3f78",
+   "DateCreated": "2026-12-02T16:47:28.2690573Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2004-04-14T00:00:00.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14335560000,
+   "ProductionYear": 2024,
+   "IndexNumber": 2,
+   "ParentIndexNumber": 1,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "3e5e0114e98440e2d63286f214d34825",
+   "ParentBackdropImageTags": [
+    "ece9f29651de2db514b2db68a36a9228"
+   ],
+   "SeriesName": "Monster",
+   "SeriesId": "3e5e0114e98440e2d63286f214d34825",
+   "SeasonId": "e83b02cf56d9e74ad3cf8a63a3584453",
+   "SeriesPrimaryImageTag": "1c7fa6cb4308c7b7f2a92b6ddd87f5f5",
+   "SeasonName": "Season 1",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "c0acf38c70695661477d9743d0ebb754"
+   },
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Primary": {
+     "c0acf38c70695661477d9743d0ebb754": "VgD]@z.8M|xut7_MtRIVofj[xuM|Mys:WBt7WCoextbH",
+     "1c7fa6cb4308c7b7f2a92b6ddd87f5f5": "dmIOeA_3~q%M?bIUofNG-=IVaxt6?b%Mj]xa-;t7M{j]"
+    },
+    "Backdrop": {
+     "ece9f29651de2db514b2db68a36a9228": "PsMG;C.jodweI=-nNds:^*tQsoahX7xYWXoeWXoeWXj]ofazj[kB"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Bring It on Home",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "7dbd4d64fa0811bcb942e6c9d2b8b393",
+   "DateCreated": "2026-08-19T01:50:36.7905067Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2003-03-26T00:00:00.0000000Z",
+   "ChannelId": null,
+   "CommunityRating": 7.3,
+   "RunTimeTicks": 12908160000,
+   "ProductionYear": 2003,
+   "IndexNumber": 19,
+   "ParentIndexNumber": 5,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropImageTags": [
+    "569da16430c41f7ea74684052ea669c8"
+   ],
+   "SeriesName": "That '70s Show",
+   "SeriesId": "a970b221a5dcd32f25ca72a318b87879",
+   "SeasonId": "4a1efe97dc00df8cf60f284cb0ee3768",
+   "SeriesPrimaryImageTag": "a890b84a35d32aa5439c49b02aaae65b",
+   "SeasonName": "Season 5",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "cf543ff0c7c4d676748fdee5362ba0d7"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "2cff6da7e0801f4a4ccd4a09543a44f9",
+   "ImageBlurHashes": {
+    "Primary": {
+     "cf543ff0c7c4d676748fdee5362ba0d7": "VPFPHSof4nxuj[00WBxuRjayD%xut7RjWBayM{t7xuof",
+     "a890b84a35d32aa5439c49b02aaae65b": "dXKvpk}?V@-T^$t2xBX5n%E3tM-TS*RqbvxCK*ofn,R:"
+    },
+    "Logo": {
+     "2cff6da7e0801f4a4ccd4a09543a44f9": "VHHUd:NF11I;5XuJ%0Vuw_nQIV-9kVWEog$*Sg%0NcNH"
+    },
+    "Thumb": {
+     "42ec8d85de456ab3b330ad247a88efd1": "WZNvM0P:E+E9NMR;_LPBNy;^s%xaxuxFWVxBNbJB?GxZIXWUSgIr"
+    },
+    "Backdrop": {
+     "569da16430c41f7ea74684052ea669c8": "WJEeDpSCJH$.Rsj|=jSnW0S8WaRoD=NLV_WpoyxB-Wogoxn$WAxZ"
+    }
+   },
+   "ParentThumbItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentThumbImageTag": "42ec8d85de456ab3b330ad247a88efd1",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Celebration Day",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "ef6caa2d28d96c4cda7b8929221154fb",
+   "DateCreated": "2026-08-19T01:49:09.1958838Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2003-05-14T00:00:00.0000000Z",
+   "ChannelId": null,
+   "CommunityRating": 7.2,
+   "RunTimeTicks": 13236160000,
+   "ProductionYear": 2003,
+   "IndexNumber": 25,
+   "ParentIndexNumber": 5,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropImageTags": [
+    "569da16430c41f7ea74684052ea669c8"
+   ],
+   "SeriesName": "That '70s Show",
+   "SeriesId": "a970b221a5dcd32f25ca72a318b87879",
+   "SeasonId": "4a1efe97dc00df8cf60f284cb0ee3768",
+   "SeriesPrimaryImageTag": "a890b84a35d32aa5439c49b02aaae65b",
+   "SeasonName": "Season 5",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "d7e2901ba010e93b6aca20671be9f5fe"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "2cff6da7e0801f4a4ccd4a09543a44f9",
+   "ImageBlurHashes": {
+    "Primary": {
+     "d7e2901ba010e93b6aca20671be9f5fe": "V68zrsM_Ny-;0K-mxtIpaeRnJBt8M{M{%1EQxu%0NG%0",
+     "a890b84a35d32aa5439c49b02aaae65b": "dXKvpk}?V@-T^$t2xBX5n%E3tM-TS*RqbvxCK*ofn,R:"
+    },
+    "Logo": {
+     "2cff6da7e0801f4a4ccd4a09543a44f9": "VHHUd:NF11I;5XuJ%0Vuw_nQIV-9kVWEog$*Sg%0NcNH"
+    },
+    "Thumb": {
+     "42ec8d85de456ab3b330ad247a88efd1": "WZNvM0P:E+E9NMR;_LPBNy;^s%xaxuxFWVxBNbJB?GxZIXWUSgIr"
+    },
+    "Backdrop": {
+     "569da16430c41f7ea74684052ea669c8": "WJEeDpSCJH$.Rsj|=jSnW0S8WaRoD=NLV_WpoyxB-Wogoxn$WAxZ"
+    }
+   },
+   "ParentThumbItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentThumbImageTag": "42ec8d85de456ab3b330ad247a88efd1",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Hey, Hey What Can I Do",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "7b732919341fd9b376654751a86c4539",
+   "DateCreated": "2026-08-19T01:48:35.9168902Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2003-03-12T00:00:00.0000000Z",
+   "ChannelId": null,
+   "CommunityRating": 7.6,
+   "RunTimeTicks": 13109120000,
+   "ProductionYear": 2003,
+   "IndexNumber": 18,
+   "ParentIndexNumber": 5,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropImageTags": [
+    "569da16430c41f7ea74684052ea669c8"
+   ],
+   "SeriesName": "That '70s Show",
+   "SeriesId": "a970b221a5dcd32f25ca72a318b87879",
+   "SeasonId": "4a1efe97dc00df8cf60f284cb0ee3768",
+   "SeriesPrimaryImageTag": "a890b84a35d32aa5439c49b02aaae65b",
+   "SeasonName": "Season 5",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "ded5fa58d6a43cb0a6423270453b6041"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "2cff6da7e0801f4a4ccd4a09543a44f9",
+   "ImageBlurHashes": {
+    "Primary": {
+     "ded5fa58d6a43cb0a6423270453b6041": "V37m?00?Ex9=-2R|WTRj-oS7M]W8S7S8s=9$W@=_xAIn",
+     "a890b84a35d32aa5439c49b02aaae65b": "dXKvpk}?V@-T^$t2xBX5n%E3tM-TS*RqbvxCK*ofn,R:"
+    },
+    "Logo": {
+     "2cff6da7e0801f4a4ccd4a09543a44f9": "VHHUd:NF11I;5XuJ%0Vuw_nQIV-9kVWEog$*Sg%0NcNH"
+    },
+    "Thumb": {
+     "42ec8d85de456ab3b330ad247a88efd1": "WZNvM0P:E+E9NMR;_LPBNy;^s%xaxuxFWVxBNbJB?GxZIXWUSgIr"
+    },
+    "Backdrop": {
+     "569da16430c41f7ea74684052ea669c8": "WJEeDpSCJH$.Rsj|=jSnW0S8WaRoD=NLV_WpoyxB-Wogoxn$WAxZ"
+    }
+   },
+   "ParentThumbItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentThumbImageTag": "42ec8d85de456ab3b330ad247a88efd1",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "No Quarter",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "64c18319905876019b87b72d2fbb7ea6",
+   "DateCreated": "2026-08-19T01:43:46.4674811Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2003-04-02T00:00:00.0000000Z",
+   "ChannelId": null,
+   "CommunityRating": 7.3,
+   "RunTimeTicks": 13230080000,
+   "ProductionYear": 2003,
+   "IndexNumber": 20,
+   "ParentIndexNumber": 5,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropImageTags": [
+    "569da16430c41f7ea74684052ea669c8"
+   ],
+   "SeriesName": "That '70s Show",
+   "SeriesId": "a970b221a5dcd32f25ca72a318b87879",
+   "SeasonId": "4a1efe97dc00df8cf60f284cb0ee3768",
+   "SeriesPrimaryImageTag": "a890b84a35d32aa5439c49b02aaae65b",
+   "SeasonName": "Season 5",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "33e944c77079774f48c752309e89c511"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "2cff6da7e0801f4a4ccd4a09543a44f9",
+   "ImageBlurHashes": {
+    "Primary": {
+     "33e944c77079774f48c752309e89c511": "VDCZ35xsIospD%RiWBxuxuj[0LM{MxRjt7D%t7xaRjt8",
+     "a890b84a35d32aa5439c49b02aaae65b": "dXKvpk}?V@-T^$t2xBX5n%E3tM-TS*RqbvxCK*ofn,R:"
+    },
+    "Logo": {
+     "2cff6da7e0801f4a4ccd4a09543a44f9": "VHHUd:NF11I;5XuJ%0Vuw_nQIV-9kVWEog$*Sg%0NcNH"
+    },
+    "Thumb": {
+     "42ec8d85de456ab3b330ad247a88efd1": "WZNvM0P:E+E9NMR;_LPBNy;^s%xaxuxFWVxBNbJB?GxZIXWUSgIr"
+    },
+    "Backdrop": {
+     "569da16430c41f7ea74684052ea669c8": "WJEeDpSCJH$.Rsj|=jSnW0S8WaRoD=NLV_WpoyxB-Wogoxn$WAxZ"
+    }
+   },
+   "ParentThumbItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentThumbImageTag": "42ec8d85de456ab3b330ad247a88efd1",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "When the Levee Breaks",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "1494583211a5c1adc107121b4443154f",
+   "DateCreated": "2026-08-19T01:39:05.2751667Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2003-02-12T00:00:00.0000000Z",
+   "ChannelId": null,
+   "CommunityRating": 7.6,
+   "RunTimeTicks": 12967680000,
+   "ProductionYear": 2003,
+   "IndexNumber": 15,
+   "ParentIndexNumber": 5,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropImageTags": [
+    "569da16430c41f7ea74684052ea669c8"
+   ],
+   "SeriesName": "That '70s Show",
+   "SeriesId": "a970b221a5dcd32f25ca72a318b87879",
+   "SeasonId": "4a1efe97dc00df8cf60f284cb0ee3768",
+   "SeriesPrimaryImageTag": "a890b84a35d32aa5439c49b02aaae65b",
+   "SeasonName": "Season 5",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "a0fa0215bcdded7ab80e8ab55be013c9"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "2cff6da7e0801f4a4ccd4a09543a44f9",
+   "ImageBlurHashes": {
+    "Primary": {
+     "a0fa0215bcdded7ab80e8ab55be013c9": "VMEnCX2s#l%2F1Xlw^soNwRj0},@S~jEw_I;oMNuwcxa",
+     "a890b84a35d32aa5439c49b02aaae65b": "dXKvpk}?V@-T^$t2xBX5n%E3tM-TS*RqbvxCK*ofn,R:"
+    },
+    "Logo": {
+     "2cff6da7e0801f4a4ccd4a09543a44f9": "VHHUd:NF11I;5XuJ%0Vuw_nQIV-9kVWEog$*Sg%0NcNH"
+    },
+    "Thumb": {
+     "42ec8d85de456ab3b330ad247a88efd1": "WZNvM0P:E+E9NMR;_LPBNy;^s%xaxuxFWVxBNbJB?GxZIXWUSgIr"
+    },
+    "Backdrop": {
+     "569da16430c41f7ea74684052ea669c8": "WJEeDpSCJH$.Rsj|=jSnW0S8WaRoD=NLV_WpoyxB-Wogoxn$WAxZ"
+    }
+   },
+   "ParentThumbItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentThumbImageTag": "42ec8d85de456ab3b330ad247a88efd1",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "The Battle of Evermore",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "92b086f323031cf25f1cd5b6618ab149",
+   "DateCreated": "2026-08-19T01:37:28.5031619Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2003-02-26T00:00:00.0000000Z",
+   "ChannelId": null,
+   "CommunityRating": 7.4,
+   "RunTimeTicks": 13109120000,
+   "ProductionYear": 2003,
+   "IndexNumber": 17,
+   "ParentIndexNumber": 5,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropImageTags": [
+    "569da16430c41f7ea74684052ea669c8"
+   ],
+   "SeriesName": "That '70s Show",
+   "SeriesId": "a970b221a5dcd32f25ca72a318b87879",
+   "SeasonId": "4a1efe97dc00df8cf60f284cb0ee3768",
+   "SeriesPrimaryImageTag": "a890b84a35d32aa5439c49b02aaae65b",
+   "SeasonName": "Season 5",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "276881f902b5ba4bc4890e1c32d61751"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "2cff6da7e0801f4a4ccd4a09543a44f9",
+   "ImageBlurHashes": {
+    "Primary": {
+     "276881f902b5ba4bc4890e1c32d61751": "VCA]m8M|NIs.o|I:oLbHofV[0NR*R*oJsms9oyniaeI;",
+     "a890b84a35d32aa5439c49b02aaae65b": "dXKvpk}?V@-T^$t2xBX5n%E3tM-TS*RqbvxCK*ofn,R:"
+    },
+    "Logo": {
+     "2cff6da7e0801f4a4ccd4a09543a44f9": "VHHUd:NF11I;5XuJ%0Vuw_nQIV-9kVWEog$*Sg%0NcNH"
+    },
+    "Thumb": {
+     "42ec8d85de456ab3b330ad247a88efd1": "WZNvM0P:E+E9NMR;_LPBNy;^s%xaxuxFWVxBNbJB?GxZIXWUSgIr"
+    },
+    "Backdrop": {
+     "569da16430c41f7ea74684052ea669c8": "WJEeDpSCJH$.Rsj|=jSnW0S8WaRoD=NLV_WpoyxB-Wogoxn$WAxZ"
+    }
+   },
+   "ParentThumbItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentThumbImageTag": "42ec8d85de456ab3b330ad247a88efd1",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Going to California",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "4c512a5550e7bf4842a98f6e73f8c6d5",
+   "DateCreated": "2026-08-19T01:29:17.7420758Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2002-09-17T00:00:00.0000000Z",
+   "ChannelId": null,
+   "CommunityRating": 8,
+   "RunTimeTicks": 13194559999,
+   "ProductionYear": 2002,
+   "IndexNumber": 1,
+   "ParentIndexNumber": 5,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropImageTags": [
+    "569da16430c41f7ea74684052ea669c8"
+   ],
+   "SeriesName": "That '70s Show",
+   "SeriesId": "a970b221a5dcd32f25ca72a318b87879",
+   "SeasonId": "4a1efe97dc00df8cf60f284cb0ee3768",
+   "SeriesPrimaryImageTag": "a890b84a35d32aa5439c49b02aaae65b",
+   "SeasonName": "Season 5",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "1b5499abd66fe97e332cf69f81f6884c"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "2cff6da7e0801f4a4ccd4a09543a44f9",
+   "ImageBlurHashes": {
+    "Primary": {
+     "1b5499abd66fe97e332cf69f81f6884c": "VGDIat=xtlTKK50eNaIVV?RjELOExZ-UWWnkw]ayI;n$",
+     "a890b84a35d32aa5439c49b02aaae65b": "dXKvpk}?V@-T^$t2xBX5n%E3tM-TS*RqbvxCK*ofn,R:"
+    },
+    "Logo": {
+     "2cff6da7e0801f4a4ccd4a09543a44f9": "VHHUd:NF11I;5XuJ%0Vuw_nQIV-9kVWEog$*Sg%0NcNH"
+    },
+    "Thumb": {
+     "42ec8d85de456ab3b330ad247a88efd1": "WZNvM0P:E+E9NMR;_LPBNy;^s%xaxuxFWVxBNbJB?GxZIXWUSgIr"
+    },
+    "Backdrop": {
+     "569da16430c41f7ea74684052ea669c8": "WJEeDpSCJH$.Rsj|=jSnW0S8WaRoD=NLV_WpoyxB-Wogoxn$WAxZ"
+    }
+   },
+   "ParentThumbItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentThumbImageTag": "42ec8d85de456ab3b330ad247a88efd1",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Misty Mountain Hop",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "3e572798ca84db23610e1a9c175f04a2",
+   "DateCreated": "2026-08-19T01:29:05.556725Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2003-01-22T00:00:00.0000000Z",
+   "ChannelId": null,
+   "CommunityRating": 7.8,
+   "RunTimeTicks": 13223040000,
+   "ProductionYear": 2003,
+   "IndexNumber": 12,
+   "ParentIndexNumber": 5,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropImageTags": [
+    "569da16430c41f7ea74684052ea669c8"
+   ],
+   "SeriesName": "That '70s Show",
+   "SeriesId": "a970b221a5dcd32f25ca72a318b87879",
+   "SeasonId": "4a1efe97dc00df8cf60f284cb0ee3768",
+   "SeriesPrimaryImageTag": "a890b84a35d32aa5439c49b02aaae65b",
+   "SeasonName": "Season 5",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "ee9d811fbc1df811653238ff44bd26d1"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "2cff6da7e0801f4a4ccd4a09543a44f9",
+   "ImageBlurHashes": {
+    "Primary": {
+     "ee9d811fbc1df811653238ff44bd26d1": "V48D61k;63t5$%tPsnW=ofay1HjY=dspEz=dNvkAa}WC",
+     "a890b84a35d32aa5439c49b02aaae65b": "dXKvpk}?V@-T^$t2xBX5n%E3tM-TS*RqbvxCK*ofn,R:"
+    },
+    "Logo": {
+     "2cff6da7e0801f4a4ccd4a09543a44f9": "VHHUd:NF11I;5XuJ%0Vuw_nQIV-9kVWEog$*Sg%0NcNH"
+    },
+    "Thumb": {
+     "42ec8d85de456ab3b330ad247a88efd1": "WZNvM0P:E+E9NMR;_LPBNy;^s%xaxuxFWVxBNbJB?GxZIXWUSgIr"
+    },
+    "Backdrop": {
+     "569da16430c41f7ea74684052ea669c8": "WJEeDpSCJH$.Rsj|=jSnW0S8WaRoD=NLV_WpoyxB-Wogoxn$WAxZ"
+    }
+   },
+   "ParentThumbItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentThumbImageTag": "42ec8d85de456ab3b330ad247a88efd1",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Black Dog",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "cdb7b7cff1aba0ea6c04cc3f89641f50",
+   "DateCreated": "2026-08-19T01:28:23.6475184Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2002-12-10T00:00:00.0000000Z",
+   "ChannelId": null,
+   "CommunityRating": 7.6,
+   "RunTimeTicks": 13170880000,
+   "ProductionYear": 2002,
+   "IndexNumber": 9,
+   "ParentIndexNumber": 5,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropImageTags": [
+    "569da16430c41f7ea74684052ea669c8"
+   ],
+   "SeriesName": "That '70s Show",
+   "SeriesId": "a970b221a5dcd32f25ca72a318b87879",
+   "SeasonId": "4a1efe97dc00df8cf60f284cb0ee3768",
+   "SeriesPrimaryImageTag": "a890b84a35d32aa5439c49b02aaae65b",
+   "SeasonName": "Season 5",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "ddbf4c1efb9fda56a8e62fac7a5441b4"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "2cff6da7e0801f4a4ccd4a09543a44f9",
+   "ImageBlurHashes": {
+    "Primary": {
+     "ddbf4c1efb9fda56a8e62fac7a5441b4": "V37wHKPBR40xv|:%5j^6KPIqD$9[=ytl$kxuX9ELNG={",
+     "a890b84a35d32aa5439c49b02aaae65b": "dXKvpk}?V@-T^$t2xBX5n%E3tM-TS*RqbvxCK*ofn,R:"
+    },
+    "Logo": {
+     "2cff6da7e0801f4a4ccd4a09543a44f9": "VHHUd:NF11I;5XuJ%0Vuw_nQIV-9kVWEog$*Sg%0NcNH"
+    },
+    "Thumb": {
+     "42ec8d85de456ab3b330ad247a88efd1": "WZNvM0P:E+E9NMR;_LPBNy;^s%xaxuxFWVxBNbJB?GxZIXWUSgIr"
+    },
+    "Backdrop": {
+     "569da16430c41f7ea74684052ea669c8": "WJEeDpSCJH$.Rsj|=jSnW0S8WaRoD=NLV_WpoyxB-Wogoxn$WAxZ"
+    }
+   },
+   "ParentThumbItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentThumbImageTag": "42ec8d85de456ab3b330ad247a88efd1",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Your Time Is Gonna Come",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "abe896d0f3149d4c1eb50ba8df9a42c5",
+   "DateCreated": "2026-08-19T01:27:37.2941839Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2003-01-29T00:00:00.0000000Z",
+   "ChannelId": null,
+   "CommunityRating": 7.3,
+   "RunTimeTicks": 13216000000,
+   "ProductionYear": 2003,
+   "IndexNumber": 13,
+   "ParentIndexNumber": 5,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropImageTags": [
+    "569da16430c41f7ea74684052ea669c8"
+   ],
+   "SeriesName": "That '70s Show",
+   "SeriesId": "a970b221a5dcd32f25ca72a318b87879",
+   "SeasonId": "4a1efe97dc00df8cf60f284cb0ee3768",
+   "SeriesPrimaryImageTag": "a890b84a35d32aa5439c49b02aaae65b",
+   "SeasonName": "Season 5",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "7c2b663c42288a2d25b9ecf286d6b7fd"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "2cff6da7e0801f4a4ccd4a09543a44f9",
+   "ImageBlurHashes": {
+    "Primary": {
+     "7c2b663c42288a2d25b9ecf286d6b7fd": "VIF=%801MhNY%y?ZVZayxakD4or@S1xtaMMyS#aLNGjr",
+     "a890b84a35d32aa5439c49b02aaae65b": "dXKvpk}?V@-T^$t2xBX5n%E3tM-TS*RqbvxCK*ofn,R:"
+    },
+    "Logo": {
+     "2cff6da7e0801f4a4ccd4a09543a44f9": "VHHUd:NF11I;5XuJ%0Vuw_nQIV-9kVWEog$*Sg%0NcNH"
+    },
+    "Thumb": {
+     "42ec8d85de456ab3b330ad247a88efd1": "WZNvM0P:E+E9NMR;_LPBNy;^s%xaxuxFWVxBNbJB?GxZIXWUSgIr"
+    },
+    "Backdrop": {
+     "569da16430c41f7ea74684052ea669c8": "WJEeDpSCJH$.Rsj|=jSnW0S8WaRoD=NLV_WpoyxB-Wogoxn$WAxZ"
+    }
+   },
+   "ParentThumbItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentThumbImageTag": "42ec8d85de456ab3b330ad247a88efd1",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "What Is and What Should Never Be",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "0b6130728c03bd8059b8da0bc5cd4b22",
+   "DateCreated": "2026-08-19T01:23:25.798943Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2002-10-29T00:00:00.0000000Z",
+   "ChannelId": null,
+   "CommunityRating": 7.5,
+   "RunTimeTicks": 13216640000,
+   "ProductionYear": 2002,
+   "IndexNumber": 3,
+   "ParentIndexNumber": 5,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropImageTags": [
+    "569da16430c41f7ea74684052ea669c8"
+   ],
+   "SeriesName": "That '70s Show",
+   "SeriesId": "a970b221a5dcd32f25ca72a318b87879",
+   "SeasonId": "4a1efe97dc00df8cf60f284cb0ee3768",
+   "SeriesPrimaryImageTag": "a890b84a35d32aa5439c49b02aaae65b",
+   "SeasonName": "Season 5",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "84f8b63c7b2d2eedef998cc4925f34b3"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "2cff6da7e0801f4a4ccd4a09543a44f9",
+   "ImageBlurHashes": {
+    "Primary": {
+     "84f8b63c7b2d2eedef998cc4925f34b3": "V79jAZxuxU~Bsls6IpNLoIR+j[-os;R*NHogNFRiW=WB",
+     "a890b84a35d32aa5439c49b02aaae65b": "dXKvpk}?V@-T^$t2xBX5n%E3tM-TS*RqbvxCK*ofn,R:"
+    },
+    "Logo": {
+     "2cff6da7e0801f4a4ccd4a09543a44f9": "VHHUd:NF11I;5XuJ%0Vuw_nQIV-9kVWEog$*Sg%0NcNH"
+    },
+    "Thumb": {
+     "42ec8d85de456ab3b330ad247a88efd1": "WZNvM0P:E+E9NMR;_LPBNy;^s%xaxuxFWVxBNbJB?GxZIXWUSgIr"
+    },
+    "Backdrop": {
+     "569da16430c41f7ea74684052ea669c8": "WJEeDpSCJH$.Rsj|=jSnW0S8WaRoD=NLV_WpoyxB-Wogoxn$WAxZ"
+    }
+   },
+   "ParentThumbItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentThumbImageTag": "42ec8d85de456ab3b330ad247a88efd1",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "The Crunge",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "0a1f34bb0d98e1d5cc3708d51dc5e492",
+   "DateCreated": "2026-08-19T01:21:19.6793118Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2002-12-17T00:00:00.0000000Z",
+   "ChannelId": null,
+   "CommunityRating": 7.7,
+   "RunTimeTicks": 12907520000,
+   "ProductionYear": 2002,
+   "IndexNumber": 10,
+   "ParentIndexNumber": 5,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropImageTags": [
+    "569da16430c41f7ea74684052ea669c8"
+   ],
+   "SeriesName": "That '70s Show",
+   "SeriesId": "a970b221a5dcd32f25ca72a318b87879",
+   "SeasonId": "4a1efe97dc00df8cf60f284cb0ee3768",
+   "SeriesPrimaryImageTag": "a890b84a35d32aa5439c49b02aaae65b",
+   "SeasonName": "Season 5",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "81ddcb137c086796e9991af658f599de"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "2cff6da7e0801f4a4ccd4a09543a44f9",
+   "ImageBlurHashes": {
+    "Primary": {
+     "81ddcb137c086796e9991af658f599de": "VACY,bXTR*smNcIUxuR*bHS59~%2bcxuV?~qfj%1o2-T",
+     "a890b84a35d32aa5439c49b02aaae65b": "dXKvpk}?V@-T^$t2xBX5n%E3tM-TS*RqbvxCK*ofn,R:"
+    },
+    "Logo": {
+     "2cff6da7e0801f4a4ccd4a09543a44f9": "VHHUd:NF11I;5XuJ%0Vuw_nQIV-9kVWEog$*Sg%0NcNH"
+    },
+    "Thumb": {
+     "42ec8d85de456ab3b330ad247a88efd1": "WZNvM0P:E+E9NMR;_LPBNy;^s%xaxuxFWVxBNbJB?GxZIXWUSgIr"
+    },
+    "Backdrop": {
+     "569da16430c41f7ea74684052ea669c8": "WJEeDpSCJH$.Rsj|=jSnW0S8WaRoD=NLV_WpoyxB-Wogoxn$WAxZ"
+    }
+   },
+   "ParentThumbItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentThumbImageTag": "42ec8d85de456ab3b330ad247a88efd1",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "The Girl I Love",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "d859300012f6f2928c12c517871f60dd",
+   "DateCreated": "2026-08-19T01:19:34.9902975Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2003-01-07T00:00:00.0000000Z",
+   "ChannelId": null,
+   "CommunityRating": 7.1,
+   "RunTimeTicks": 13226560000,
+   "ProductionYear": 2003,
+   "IndexNumber": 11,
+   "ParentIndexNumber": 5,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentBackdropImageTags": [
+    "569da16430c41f7ea74684052ea669c8"
+   ],
+   "SeriesName": "That '70s Show",
+   "SeriesId": "a970b221a5dcd32f25ca72a318b87879",
+   "SeasonId": "4a1efe97dc00df8cf60f284cb0ee3768",
+   "SeriesPrimaryImageTag": "a890b84a35d32aa5439c49b02aaae65b",
+   "SeasonName": "Season 5",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "a7b32667d3809c4583bff06463076232"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "2cff6da7e0801f4a4ccd4a09543a44f9",
+   "ImageBlurHashes": {
+    "Primary": {
+     "a7b32667d3809c4583bff06463076232": "VOE-^0BY0V#FyDtWa+soNun-0hr??EX4M{nNR*X8w|W,",
+     "a890b84a35d32aa5439c49b02aaae65b": "dXKvpk}?V@-T^$t2xBX5n%E3tM-TS*RqbvxCK*ofn,R:"
+    },
+    "Logo": {
+     "2cff6da7e0801f4a4ccd4a09543a44f9": "VHHUd:NF11I;5XuJ%0Vuw_nQIV-9kVWEog$*Sg%0NcNH"
+    },
+    "Thumb": {
+     "42ec8d85de456ab3b330ad247a88efd1": "WZNvM0P:E+E9NMR;_LPBNy;^s%xaxuxFWVxBNbJB?GxZIXWUSgIr"
+    },
+    "Backdrop": {
+     "569da16430c41f7ea74684052ea669c8": "WJEeDpSCJH$.Rsj|=jSnW0S8WaRoD=NLV_WpoyxB-Wogoxn$WAxZ"
+    }
+   },
+   "ParentThumbItemId": "a970b221a5dcd32f25ca72a318b87879",
+   "ParentThumbImageTag": "42ec8d85de456ab3b330ad247a88efd1",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Charlie's Uncle Dies and Doesn't Come Back",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "0ae9d9c3a55d4e1e4e89c86ef05eaebd",
+   "DateCreated": "2026-04-13T04:08:32.7159286Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2026-04-12T00:00:00.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 6532480000,
+   "ProductionYear": 2026,
+   "IndexNumber": 10,
+   "ParentIndexNumber": 3,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentBackdropItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentBackdropImageTags": [
+    "798e1871dfeaeff1458e61050e09a192"
+   ],
+   "SeriesName": "Smiling Friends",
+   "SeriesId": "7ca1938b1fd17055034c793dfa14049f",
+   "SeasonId": "2cd657a7b805a27101e17fbabc27b8d3",
+   "SeriesPrimaryImageTag": "a6c12ac1d40535f3b91a6579c52c0652",
+   "SeasonName": "Season 3",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "1e83a6aa6a1947f77bc5e9cf915b8c76"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "734d6d48e1b2be394001d7cdeb976721",
+   "ImageBlurHashes": {
+    "Primary": {
+     "1e83a6aa6a1947f77bc5e9cf915b8c76": "WdLW%.NQM#xoRr%b%zjEW=oJozs;4=xltRWFt2N2}]tRxvohWYW-",
+     "a6c12ac1d40535f3b91a6579c52c0652": "dSEfv3-~P6cFD,M-XAosnUX9M|nQ?Y%E$zsq0MIvwNX2"
+    },
+    "Logo": {
+     "734d6d48e1b2be394001d7cdeb976721": "NDFO.Nyo7=y0J0Tm@|t3@_yE7SVav:jdr@WBI-Rj"
+    },
+    "Thumb": {
+     "b95832d0036bfd7f2e92384cdfb90618": "WK9jP-t70MIV?Y%K-noeIWRkxst54:V@?ZxuMyM|9HWB-.xaIXNH"
+    },
+    "Backdrop": {
+     "798e1871dfeaeff1458e61050e09a192": "WnMa#7xHFhx]ROyF*Jj{RiZ~OsX-a2bvO=flOHT0?HS}Jqo{nhw^"
+    }
+   },
+   "ParentThumbItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentThumbImageTag": "b95832d0036bfd7f2e92384cdfb90618",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Friend-Bot (Version 12589218731809213528796879521)",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "45b258beb4122da0e61e9ec6c3c215d3",
+   "DateCreated": "2026-04-13T04:08:10.7174235Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2026-04-12T00:00:00.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 6761600000,
+   "ProductionYear": 2026,
+   "IndexNumber": 9,
+   "ParentIndexNumber": 3,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentBackdropItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentBackdropImageTags": [
+    "798e1871dfeaeff1458e61050e09a192"
+   ],
+   "SeriesName": "Smiling Friends",
+   "SeriesId": "7ca1938b1fd17055034c793dfa14049f",
+   "SeasonId": "2cd657a7b805a27101e17fbabc27b8d3",
+   "SeriesPrimaryImageTag": "a6c12ac1d40535f3b91a6579c52c0652",
+   "SeasonName": "Season 3",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "68a646e15959bb21c0a10413f9c54dc4"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "734d6d48e1b2be394001d7cdeb976721",
+   "ImageBlurHashes": {
+    "Primary": {
+     "68a646e15959bb21c0a10413f9c54dc4": "WRJk7Z~Wt8-qpJTd}lX4R+%2s:n+4;E1NFRhZ~wJt9wOjGNFSvNa",
+     "a6c12ac1d40535f3b91a6579c52c0652": "dSEfv3-~P6cFD,M-XAosnUX9M|nQ?Y%E$zsq0MIvwNX2"
+    },
+    "Logo": {
+     "734d6d48e1b2be394001d7cdeb976721": "NDFO.Nyo7=y0J0Tm@|t3@_yE7SVav:jdr@WBI-Rj"
+    },
+    "Thumb": {
+     "b95832d0036bfd7f2e92384cdfb90618": "WK9jP-t70MIV?Y%K-noeIWRkxst54:V@?ZxuMyM|9HWB-.xaIXNH"
+    },
+    "Backdrop": {
+     "798e1871dfeaeff1458e61050e09a192": "WnMa#7xHFhx]ROyF*Jj{RiZ~OsX-a2bvO=flOHT0?HS}Jqo{nhw^"
+    }
+   },
+   "ParentThumbItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentThumbImageTag": "b95832d0036bfd7f2e92384cdfb90618",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "The Glep Ep",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "46621ed11d90c701e5a16572faaa7d62",
+   "DateCreated": "2025-12-28T04:35:56.5396604Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2025-11-30T00:00:00.0000000Z",
+   "ChannelId": null,
+   "CommunityRating": 8.7,
+   "RunTimeTicks": 6830080000,
+   "ProductionYear": 2025,
+   "IndexNumber": 8,
+   "ParentIndexNumber": 3,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentBackdropItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentBackdropImageTags": [
+    "798e1871dfeaeff1458e61050e09a192"
+   ],
+   "SeriesName": "Smiling Friends",
+   "SeriesId": "7ca1938b1fd17055034c793dfa14049f",
+   "SeasonId": "2cd657a7b805a27101e17fbabc27b8d3",
+   "SeriesPrimaryImageTag": "a6c12ac1d40535f3b91a6579c52c0652",
+   "SeasonName": "Season 3",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "c8b83a2da9964dd954424f4685f648b9"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "734d6d48e1b2be394001d7cdeb976721",
+   "ImageBlurHashes": {
+    "Primary": {
+     "c8b83a2da9964dd954424f4685f648b9": "W44f8h.TVhJWM]DN%%%h%MocIA8{x0x]yBadMfMdr^ozg3Rnj^ov",
+     "a6c12ac1d40535f3b91a6579c52c0652": "dSEfv3-~P6cFD,M-XAosnUX9M|nQ?Y%E$zsq0MIvwNX2"
+    },
+    "Logo": {
+     "734d6d48e1b2be394001d7cdeb976721": "NDFO.Nyo7=y0J0Tm@|t3@_yE7SVav:jdr@WBI-Rj"
+    },
+    "Thumb": {
+     "b95832d0036bfd7f2e92384cdfb90618": "WK9jP-t70MIV?Y%K-noeIWRkxst54:V@?ZxuMyM|9HWB-.xaIXNH"
+    },
+    "Backdrop": {
+     "798e1871dfeaeff1458e61050e09a192": "WnMa#7xHFhx]ROyF*Jj{RiZ~OsX-a2bvO=flOHT0?HS}Jqo{nhw^"
+    }
+   },
+   "ParentThumbItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentThumbImageTag": "b95832d0036bfd7f2e92384cdfb90618",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Shmaloogles",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "9ce7e06b601f7357f61971613c9f8093",
+   "DateCreated": "2025-11-25T16:21:35.3480203Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2025-11-23T00:00:00.0000000Z",
+   "ChannelId": null,
+   "CommunityRating": 8.8,
+   "RunTimeTicks": 6837440000,
+   "ProductionYear": 2025,
+   "IndexNumber": 7,
+   "ParentIndexNumber": 3,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentBackdropItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentBackdropImageTags": [
+    "798e1871dfeaeff1458e61050e09a192"
+   ],
+   "SeriesName": "Smiling Friends",
+   "SeriesId": "7ca1938b1fd17055034c793dfa14049f",
+   "SeasonId": "2cd657a7b805a27101e17fbabc27b8d3",
+   "SeriesPrimaryImageTag": "a6c12ac1d40535f3b91a6579c52c0652",
+   "SeasonName": "Season 3",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "94da8712f4ac034225dd566a3afe0973"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "734d6d48e1b2be394001d7cdeb976721",
+   "ImageBlurHashes": {
+    "Primary": {
+     "94da8712f4ac034225dd566a3afe0973": "W;LrO]tRaLxut6%2b_ocrrs9kBsq$jWXw]xCR.jJpMjaoet7jbkD",
+     "a6c12ac1d40535f3b91a6579c52c0652": "dSEfv3-~P6cFD,M-XAosnUX9M|nQ?Y%E$zsq0MIvwNX2"
+    },
+    "Logo": {
+     "734d6d48e1b2be394001d7cdeb976721": "NDFO.Nyo7=y0J0Tm@|t3@_yE7SVav:jdr@WBI-Rj"
+    },
+    "Thumb": {
+     "b95832d0036bfd7f2e92384cdfb90618": "WK9jP-t70MIV?Y%K-noeIWRkxst54:V@?ZxuMyM|9HWB-.xaIXNH"
+    },
+    "Backdrop": {
+     "798e1871dfeaeff1458e61050e09a192": "WnMa#7xHFhx]ROyF*Jj{RiZ~OsX-a2bvO=flOHT0?HS}Jqo{nhw^"
+    }
+   },
+   "ParentThumbItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentThumbImageTag": "b95832d0036bfd7f2e92384cdfb90618",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Song to Song",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "e95060de5c8712c0403be659ef9c82b6",
+   "DateCreated": "2025-11-20T01:11:24.051Z",
+   "Container": "mov,mp4,m4a,3gp,3g2,mj2",
+   "PremiereDate": "2017-03-17T00:00:00.0000000Z",
+   "CriticRating": 43,
+   "OfficialRating": "R",
+   "ChannelId": null,
+   "CommunityRating": 5.6,
+   "RunTimeTicks": 77336850000,
+   "AspectRatio": "",
+   "ProductionYear": 2017,
+   "IsFolder": false,
+   "Type": "Movie",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "49c028df28e1317d2184f3d45bbf79d6",
+    "Logo": "59f13ebbdf442bb4499b0677d3dd7ce5",
+    "Thumb": "791ef35f031adef410e18aae82113bd2"
+   },
+   "BackdropImageTags": [
+    "fb893d55308a8049b6ea2d866b958e33"
+   ],
+   "ImageBlurHashes": {
+    "Backdrop": {
+     "fb893d55308a8049b6ea2d866b958e33": "N@Dn9ex^o#j[j]of.Tk9a#bIjsof%hWAV?j[j[oz"
+    },
+    "Primary": {
+     "49c028df28e1317d2184f3d45bbf79d6": "dEAm-#Tvx@Y3Bs:HizO;%%ieIBV@yDS]t0G6-WtRb@kQ"
+    },
+    "Logo": {
+     "59f13ebbdf442bb4499b0677d3dd7ce5": "HIL;meWB~qt7D%WBt7t7-;%MWBt7ayRjt7WBj[WB"
+    },
+    "Thumb": {
+     "791ef35f031adef410e18aae82113bd2": "WLB3sgxc5Ezzv%Kb~XsEJX#HiwKIoMVto~xaVsOTWURiNEXMt5X8"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video",
+   "EndDate": "2018-06-16T00:00:00.0000000Z"
+  },
+  {
+   "Name": "Squim Returns",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "7cf38f65cd81f54cb269cdf985e95889",
+   "DateCreated": "2025-11-17T06:12:26.8053515Z",
+   "HasSubtitles": true,
+   "Container": "ts",
+   "PremiereDate": "2025-11-16T00:00:00.0000000Z",
+   "ChannelId": null,
+   "CommunityRating": 9.2,
+   "RunTimeTicks": 6920921340,
+   "ProductionYear": 2025,
+   "IndexNumber": 6,
+   "ParentIndexNumber": 3,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentBackdropItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentBackdropImageTags": [
+    "798e1871dfeaeff1458e61050e09a192"
+   ],
+   "SeriesName": "Smiling Friends",
+   "SeriesId": "7ca1938b1fd17055034c793dfa14049f",
+   "SeasonId": "2cd657a7b805a27101e17fbabc27b8d3",
+   "SeriesPrimaryImageTag": "a6c12ac1d40535f3b91a6579c52c0652",
+   "SeasonName": "Season 3",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "bee3f29e1c87f05091a7793bb6e4ee64"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "734d6d48e1b2be394001d7cdeb976721",
+   "ImageBlurHashes": {
+    "Primary": {
+     "bee3f29e1c87f05091a7793bb6e4ee64": "WkLXDWG7w7NxNG%MuPT0jEofRPj]GHsroGtjnQM{%Ms+WEbdoeae",
+     "a6c12ac1d40535f3b91a6579c52c0652": "dSEfv3-~P6cFD,M-XAosnUX9M|nQ?Y%E$zsq0MIvwNX2"
+    },
+    "Logo": {
+     "734d6d48e1b2be394001d7cdeb976721": "NDFO.Nyo7=y0J0Tm@|t3@_yE7SVav:jdr@WBI-Rj"
+    },
+    "Thumb": {
+     "b95832d0036bfd7f2e92384cdfb90618": "WK9jP-t70MIV?Y%K-noeIWRkxst54:V@?ZxuMyM|9HWB-.xaIXNH"
+    },
+    "Backdrop": {
+     "798e1871dfeaeff1458e61050e09a192": "WnMa#7xHFhx]ROyF*Jj{RiZ~OsX-a2bvO=flOHT0?HS}Jqo{nhw^"
+    }
+   },
+   "ParentThumbItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentThumbImageTag": "b95832d0036bfd7f2e92384cdfb90618",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Pim and Charlie Save Mother Nature",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "ca76b79b9d9e42b9f1962d71c06b3e04",
+   "DateCreated": "2025-11-10T21:45:15.8467457Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2025-11-09T00:00:00.0000000Z",
+   "ChannelId": null,
+   "CommunityRating": 9.2,
+   "RunTimeTicks": 6825920000,
+   "ProductionYear": 2025,
+   "IndexNumber": 5,
+   "ParentIndexNumber": 3,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentLogoItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentBackdropItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentBackdropImageTags": [
+    "798e1871dfeaeff1458e61050e09a192"
+   ],
+   "SeriesName": "Smiling Friends",
+   "SeriesId": "7ca1938b1fd17055034c793dfa14049f",
+   "SeasonId": "2cd657a7b805a27101e17fbabc27b8d3",
+   "SeriesPrimaryImageTag": "a6c12ac1d40535f3b91a6579c52c0652",
+   "SeasonName": "Season 3",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "f201765759fa2280d06a541f8c079831"
+   },
+   "BackdropImageTags": [],
+   "ParentLogoImageTag": "734d6d48e1b2be394001d7cdeb976721",
+   "ImageBlurHashes": {
+    "Primary": {
+     "f201765759fa2280d06a541f8c079831": "WLG+pL^#9uF{NYt$_K%zEkIowOnOpaTpKJRow^o{?sJ#J5tQ%2Rl",
+     "a6c12ac1d40535f3b91a6579c52c0652": "dSEfv3-~P6cFD,M-XAosnUX9M|nQ?Y%E$zsq0MIvwNX2"
+    },
+    "Logo": {
+     "734d6d48e1b2be394001d7cdeb976721": "NDFO.Nyo7=y0J0Tm@|t3@_yE7SVav:jdr@WBI-Rj"
+    },
+    "Thumb": {
+     "b95832d0036bfd7f2e92384cdfb90618": "WK9jP-t70MIV?Y%K-noeIWRkxst54:V@?ZxuMyM|9HWB-.xaIXNH"
+    },
+    "Backdrop": {
+     "798e1871dfeaeff1458e61050e09a192": "WnMa#7xHFhx]ROyF*Jj{RiZ~OsX-a2bvO=flOHT0?HS}Jqo{nhw^"
+    }
+   },
+   "ParentThumbItemId": "7ca1938b1fd17055034c793dfa14049f",
+   "ParentThumbImageTag": "b95832d0036bfd7f2e92384cdfb90618",
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Victory or Defeat",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "6cac88fa23958d1751fc380be96700da",
+   "DateCreated": "2025-11-06T13:19:14.0997469Z",
+   "HasSubtitles": true,
+   "Container": "mkv,webm",
+   "PremiereDate": "2014-12-28T00:00:00.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14410740000,
+   "ProductionYear": 2024,
+   "IndexNumber": 62,
+   "ParentIndexNumber": 1,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "5ee0f192823b83ce97e0ebcd7a69442f",
+   "PrimaryImageAspectRatio": 0.7055214723926381,
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 1",
+   "VideoType": "VideoFile",
+   "ImageTags": {},
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    },
+    "Primary": {
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Dark Horse",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "9d25345a2248f26e65a1cd80a41a060c",
+   "DateCreated": "2025-11-06T13:19:13.9637443Z",
+   "HasSubtitles": true,
+   "Container": "mkv,webm",
+   "PremiereDate": "2014-05-11T00:00:00.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14449200000,
+   "ProductionYear": 2024,
+   "IndexNumber": 31,
+   "ParentIndexNumber": 1,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "5ee0f192823b83ce97e0ebcd7a69442f",
+   "PrimaryImageAspectRatio": 0.7055214723926381,
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 1",
+   "VideoType": "VideoFile",
+   "ImageTags": {},
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    },
+    "Primary": {
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "September Sky",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "a62c03e7288ca456332b4dec6105783a",
+   "DateCreated": "2025-11-06T13:19:13.5447362Z",
+   "HasSubtitles": true,
+   "Container": "mkv,webm",
+   "PremiereDate": "2015-03-01T00:00:00.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14409920000,
+   "ProductionYear": 2024,
+   "IndexNumber": 71,
+   "ParentIndexNumber": 1,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "5ee0f192823b83ce97e0ebcd7a69442f",
+   "PrimaryImageAspectRatio": 0.7055214723926381,
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 1",
+   "VideoType": "VideoFile",
+   "ImageTags": {},
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    },
+    "Primary": {
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Ace of Diamond - S02E32 - The Resolve for Responsibility",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "545b6733cdaefed788abba18f74c953e",
+   "DateCreated": "2025-11-06T13:19:13.5397361Z",
+   "HasSubtitles": true,
+   "Container": "mkv,webm",
+   "PremiereDate": "2024-11-18T18:17:48.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14359840000,
+   "ProductionYear": 2024,
+   "IndexNumber": 32,
+   "ParentIndexNumber": 2,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "36950b945ac10028fd2ebf1eea0107cc",
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 2",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "3ce2ae91952aedc8dd381742ed627f7a"
+   },
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Primary": {
+     "3ce2ae91952aedc8dd381742ed627f7a": "WeJ4un9[K5wfS#xb1bXment7jZa|S~v#W:nhWBa{#SWUNas9WURj",
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    },
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "The Giant Looks Down",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "2631fdc9589601498c3f34847b7c0759",
+   "DateCreated": "2025-11-06T13:19:13.4897351Z",
+   "HasSubtitles": true,
+   "Container": "mkv,webm",
+   "PremiereDate": "2014-08-03T00:00:00.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14415500000,
+   "ProductionYear": 2024,
+   "IndexNumber": 42,
+   "ParentIndexNumber": 1,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "5ee0f192823b83ce97e0ebcd7a69442f",
+   "PrimaryImageAspectRatio": 0.7055214723926381,
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 1",
+   "VideoType": "VideoFile",
+   "ImageTags": {},
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    },
+    "Primary": {
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "The Ace Walks On",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "4e3dcaa2444d004e53f5b287d366b4d2",
+   "DateCreated": "2025-11-06T13:19:13.4127337Z",
+   "HasSubtitles": true,
+   "Container": "mkv,webm",
+   "PremiereDate": "2014-06-15T00:00:00.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14450900000,
+   "ProductionYear": 2024,
+   "IndexNumber": 36,
+   "ParentIndexNumber": 1,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "5ee0f192823b83ce97e0ebcd7a69442f",
+   "PrimaryImageAspectRatio": 0.7055214723926381,
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 1",
+   "VideoType": "VideoFile",
+   "ImageTags": {},
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    },
+    "Primary": {
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Potential",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "99bbbf898204468350f6e5aeb0019d2c",
+   "DateCreated": "2025-11-06T13:19:13.1417284Z",
+   "HasSubtitles": true,
+   "Container": "mkv,webm",
+   "PremiereDate": "2014-06-08T00:00:00.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14581370000,
+   "ProductionYear": 2024,
+   "IndexNumber": 35,
+   "ParentIndexNumber": 1,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "5ee0f192823b83ce97e0ebcd7a69442f",
+   "PrimaryImageAspectRatio": 0.7055214723926381,
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 1",
+   "VideoType": "VideoFile",
+   "ImageTags": {},
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    },
+    "Primary": {
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Ace of Diamond - S02E25 - Zeal",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "634c72d0b931fbf9ce8492fb66d225a3",
+   "DateCreated": "2025-11-06T13:19:13.1417284Z",
+   "HasSubtitles": true,
+   "Container": "mkv,webm",
+   "PremiereDate": "2024-11-18T18:16:18.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14360270000,
+   "ProductionYear": 2024,
+   "IndexNumber": 25,
+   "ParentIndexNumber": 2,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "36950b945ac10028fd2ebf1eea0107cc",
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 2",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "f8e7da42bd8156902c62e4502f745f2b"
+   },
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Primary": {
+     "f8e7da42bd8156902c62e4502f745f2b": "WeHxQqVsSf0KIoM{r?RPxuM{t7ozIUWB-pozNGaKxuRjfkR%WBt7",
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    },
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Ace of Diamond - S02E04 - The Fall Tournament Begins!",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "8072defb5d86bb38dfc43ec6fcf770c4",
+   "DateCreated": "2025-11-06T13:19:13.0087258Z",
+   "HasSubtitles": true,
+   "Container": "mkv,webm",
+   "PremiereDate": "2024-11-18T18:12:12.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14359420000,
+   "ProductionYear": 2024,
+   "IndexNumber": 4,
+   "ParentIndexNumber": 2,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "36950b945ac10028fd2ebf1eea0107cc",
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 2",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "d55a5f724a3266dd6efd84f8647a898b"
+   },
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Primary": {
+     "d55a5f724a3266dd6efd84f8647a898b": "W=H:jqxbnlxuoftR*0r?nit6ocofS$WAjFj?oJjsxukCj[ofofs:",
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    },
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Strong Men",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "17814b5974650c4b6c920660c254214f",
+   "DateCreated": "2025-11-06T13:19:12.7247203Z",
+   "HasSubtitles": true,
+   "Container": "mkv,webm",
+   "PremiereDate": "2014-11-02T00:00:00.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14410290000,
+   "ProductionYear": 2024,
+   "IndexNumber": 55,
+   "ParentIndexNumber": 1,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "5ee0f192823b83ce97e0ebcd7a69442f",
+   "PrimaryImageAspectRatio": 0.7055214723926381,
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 1",
+   "VideoType": "VideoFile",
+   "ImageTags": {},
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    },
+    "Primary": {
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Ace of Diamond - S02E03 - Champion of Midsummer",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "2252100e9c804291007180c38c41794f",
+   "DateCreated": "2025-11-06T13:19:12.7157202Z",
+   "HasSubtitles": true,
+   "Container": "mkv,webm",
+   "PremiereDate": "2024-11-18T18:11:56.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14359870000,
+   "ProductionYear": 2024,
+   "IndexNumber": 3,
+   "ParentIndexNumber": 2,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "36950b945ac10028fd2ebf1eea0107cc",
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 2",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "b0bc63989b54d90faf432dcae812ebdc"
+   },
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Primary": {
+     "b0bc63989b54d90faf432dcae812ebdc": "W?E3_H%%K7o_x[buWaNNNGbIt6oyV@sTxZafWCofo#t7kDR*WXkB",
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    },
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Ace of Diamond - S03E11 - Where You Look WEBDL",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "0b1239917e79c989a5ff7cbe08850075",
+   "DateCreated": "2025-11-06T13:19:12.5487169Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2024-11-21T14:10:50.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14640880000,
+   "ProductionYear": 2024,
+   "IndexNumber": 11,
+   "ParentIndexNumber": 3,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "723ba1eca5ab832078d9513c06c54f45",
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 3",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "854996c6e00382914066732d3d55ff1e"
+   },
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Primary": {
+     "854996c6e00382914066732d3d55ff1e": "WcLhA1x^9GtmD*Rk?^IpR:SiM|tS%#kDW@M|WAbw?vRlWrxua$M|",
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    },
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Ace of Diamond - S03E10 - Debut WEBDL",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "e465aa463e50115e9a35f1113dd84196",
+   "DateCreated": "2025-11-06T13:19:12.4217145Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2024-11-21T14:10:33.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14640880000,
+   "ProductionYear": 2024,
+   "IndexNumber": 10,
+   "ParentIndexNumber": 3,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "723ba1eca5ab832078d9513c06c54f45",
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 3",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "3066c53bd853267a7b0d4fa6febec332"
+   },
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Primary": {
+     "3066c53bd853267a7b0d4fa6febec332": "WPL;$o?uxp.6xt%f=#xu%Kxrxtog-.RQoZn#ais:~ks8s8s,WCxs",
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    },
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Ace of Diamond - S03E04 - The Day It Began WEBDL",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "e040ca1cb71a64b7cee6927ba55654b8",
+   "DateCreated": "2025-11-06T13:19:12.4197144Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2024-11-21T14:08:47.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14640880000,
+   "ProductionYear": 2024,
+   "IndexNumber": 4,
+   "ParentIndexNumber": 3,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "723ba1eca5ab832078d9513c06c54f45",
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 3",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "f5dc470d9d901eb5b829359bc11cb458"
+   },
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Primary": {
+     "f5dc470d9d901eb5b829359bc11cb458": "WAB|Ka-;0d00%KIA4nWCkX?c%Ms:4TRP-;xuV[-;_4f*t6IUM{Io",
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    },
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "It's the Semifinal",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "6584985928458a4ea7956a3c3bdbc9f2",
+   "DateCreated": "2025-11-06T13:19:12.3857138Z",
+   "HasSubtitles": true,
+   "Container": "mkv,webm",
+   "PremiereDate": "2014-07-27T00:00:00.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14449200000,
+   "ProductionYear": 2024,
+   "IndexNumber": 41,
+   "ParentIndexNumber": 1,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "5ee0f192823b83ce97e0ebcd7a69442f",
+   "PrimaryImageAspectRatio": 0.7055214723926381,
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 1",
+   "VideoType": "VideoFile",
+   "ImageTags": {},
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    },
+    "Primary": {
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Ace of Diamond - S03E03 - Blessed by the Baseball Gods WEBDL",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "7272a1208e17527a696c8ff12f1f526a",
+   "DateCreated": "2025-11-06T13:19:12.1247087Z",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "PremiereDate": "2024-11-21T14:08:30.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14641579999,
+   "ProductionYear": 2024,
+   "IndexNumber": 3,
+   "ParentIndexNumber": 3,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "723ba1eca5ab832078d9513c06c54f45",
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 3",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "fe94885a0bd42fc4ffb029403efaed40"
+   },
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Primary": {
+     "fe94885a0bd42fc4ffb029403efaed40": "WtKLN?.6bXtRV?t7.TkWXTkDR+g3RqV{s9V@a#f,tRX8WCR+babF",
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    },
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Winner and Loser",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "cf30a59a0408ae7e0315e82f2d8a68f8",
+   "DateCreated": "2025-11-06T13:19:10.2676728Z",
+   "HasSubtitles": true,
+   "Container": "mkv,webm",
+   "PremiereDate": "2014-05-04T00:00:00.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14449800000,
+   "ProductionYear": 2024,
+   "IndexNumber": 30,
+   "ParentIndexNumber": 1,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "5ee0f192823b83ce97e0ebcd7a69442f",
+   "PrimaryImageAspectRatio": 0.7055214723926381,
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 1",
+   "VideoType": "VideoFile",
+   "ImageTags": {},
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    },
+    "Primary": {
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "The Final Lesson",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "891f575c3a40321e1d1fef63115fc79b",
+   "DateCreated": "2025-11-06T13:19:09.7726632Z",
+   "HasSubtitles": true,
+   "Container": "mkv,webm",
+   "PremiereDate": "2015-03-08T00:00:00.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14410710000,
+   "ProductionYear": 2024,
+   "IndexNumber": 72,
+   "ParentIndexNumber": 1,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "5ee0f192823b83ce97e0ebcd7a69442f",
+   "PrimaryImageAspectRatio": 0.7055214723926381,
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 1",
+   "VideoType": "VideoFile",
+   "ImageTags": {},
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    },
+    "Primary": {
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  },
+  {
+   "Name": "Burst!",
+   "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+   "Id": "90605cb9d1d77a5e7f0adedf2e3f9b20",
+   "DateCreated": "2025-11-06T13:19:09.7036619Z",
+   "HasSubtitles": true,
+   "Container": "mkv,webm",
+   "PremiereDate": "2014-06-29T00:00:00.0000000Z",
+   "ChannelId": null,
+   "RunTimeTicks": 14405710000,
+   "ProductionYear": 2024,
+   "IndexNumber": 37,
+   "ParentIndexNumber": 1,
+   "IsFolder": false,
+   "Type": "Episode",
+   "ParentBackdropItemId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "ParentBackdropImageTags": [
+    "5f3c5f07c6e118e3263d0b6548062ced"
+   ],
+   "SeriesName": "Ace of the Diamond",
+   "SeriesId": "0e68d83fc6e210e5224b2d0c84a2a777",
+   "SeasonId": "5ee0f192823b83ce97e0ebcd7a69442f",
+   "PrimaryImageAspectRatio": 0.7055214723926381,
+   "SeriesPrimaryImageTag": "735880c58db70b9d549932d07ed2607e",
+   "SeasonName": "Season 1",
+   "VideoType": "VideoFile",
+   "ImageTags": {},
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Backdrop": {
+     "5f3c5f07c6e118e3263d0b6548062ced": "PfIq[,-;kExrXCt7IqtS_4t6%fayM|xZR%bb?asjx@kWV=nhR*s*"
+    },
+    "Primary": {
+     "735880c58db70b9d549932d07ed2607e": "dOIraD%h.SRo4;M}R,Rj.TWYkV-.t.SiS%WA.AWASPfR"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  }
+ ],
+ "TotalRecordCount": 326,
+ "StartIndex": 0
+}

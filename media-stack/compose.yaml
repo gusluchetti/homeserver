@@ -150,6 +150,36 @@ services:
     cap_add: [NET_BIND_SERVICE]
     security_opt: ["no-new-privileges:true"]
 
+  # ── Claude access ─────────────────────────────────────────────────────────
+  media-mcp:
+    <<: *common
+    container_name: media-mcp
+    build: ./media-mcp
+    image: media-mcp:0.1.0
+    user: "${PUID}:${PGID}"
+    environment:
+      TZ: ${TZ}
+      PORT: "8787"
+      STATE_DIR: /state
+      PUBLIC_BASE_URL: ${MCP_PUBLIC_URL}
+      SEERR_URL: http://seerr:5055
+      SEERR_API_KEY: ${SEERR_API_KEY}
+      SONARR_URL: http://sonarr:8989
+      SONARR_API_KEY: ${SONARR_API_KEY}
+      RADARR_URL: http://radarr:7878
+      RADARR_API_KEY: ${RADARR_API_KEY}
+      JELLYFIN_URL: http://jellyfin:8096
+      JELLYFIN_API_KEY: ${JELLYFIN_API_KEY}
+      MCP_PASSPHRASE_HASH: ${MCP_PASSPHRASE_HASH}
+      MCP_DAILY_REQUEST_LIMIT: ${MCP_DAILY_REQUEST_LIMIT}
+    volumes:
+      - ${APPDATA}/media-mcp:/state          # SQLite: OAuth clients, hashed tokens, audit log
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # No published port: reached only through cloudflared on the `media` network.
+
 volumes:
   caddy_data:
   caddy_config:

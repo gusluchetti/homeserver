@@ -1,0 +1,37 @@
+[
+ {
+  "PlayState": {
+   "CanSeek": false,
+   "IsPaused": false,
+   "IsMuted": false,
+   "RepeatMode": "RepeatNone",
+   "PlaybackOrder": "Default"
+  },
+  "AdditionalUsers": [],
+  "Capabilities": {
+   "PlayableMediaTypes": [],
+   "SupportedCommands": [],
+   "SupportsMediaControl": false,
+   "SupportsPersistentIdentifier": true
+  },
+  "RemoteEndPoint": "192.0.2.10",
+  "PlayableMediaTypes": [],
+  "Id": "session-0001",
+  "UserId": "00000000000000000000000000000000",
+  "UserName": "alice",
+  "Client": "Seerr",
+  "LastActivityDate": "2026-12-02T16:10:14.0235091Z",
+  "LastPlaybackCheckIn": "0001-01-01T00:00:00.0000000Z",
+  "DeviceName": "Living room TV",
+  "DeviceId": "device-0001",
+  "ApplicationVersion": "3.5.2",
+  "IsActive": true,
+  "SupportsMediaControl": false,
+  "SupportsRemoteControl": false,
+  "NowPlayingQueue": [],
+  "NowPlayingQueueFullItems": [],
+  "HasCustomDeviceName": false,
+  "ServerId": "167857ef61fe4cb79a010bc6f77ba57b",
+  "SupportedCommands": []
+ }
+]
