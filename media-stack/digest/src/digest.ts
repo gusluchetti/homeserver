@@ -144,8 +144,8 @@ function renderItem(it: Item, html: string[], text: string[]): void {
   if (it.commentsUrl) text.push(`  comments: ${it.commentsUrl}`);
   const meta = [it.source ? esc(it.source) : "", it.commentsUrl ? link(it.commentsUrl, "comments") : ""].filter(Boolean).join(" · ");
   html.push(
-    `<div style="padding:5px 0;border-bottom:1px solid ${C.rule}">${it.url ? link(it.url, it.title) : esc(it.title)}` +
-      (meta ? `<div style="font-size:11px;color:${C.muted};margin-top:1px">${meta}</div>` : "") +
+    `<div style="padding:9px 0;border-bottom:1px solid ${C.rule};line-height:1.65">${it.url ? link(it.url, it.title) : esc(it.title)}` +
+      (meta ? `<div style="font-size:11px;color:${C.muted};margin-top:3px;line-height:1.3">${meta}</div>` : "") +
       `</div>`,
   );
 }

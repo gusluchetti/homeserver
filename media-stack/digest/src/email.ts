@@ -4,7 +4,7 @@
  * The same file is in homestats/src/email.ts; keep the two in sync.
  */
 
-export const C = { page: "#f6f8fa", card: "#ffffff", ink: "#1f2328", muted: "#59636e", rule: "#d1d9e0", link: "#0645ad", good: "#1a7f37", warn: "#9a6700", bad: "#cf222e" };
+export const C = { page: "#f6f8fa", card: "#ffffff", ink: "#1f2328", muted: "#59636e", rule: "#d1d9e0", link: "#0044ff", good: "#1a7f37", warn: "#9a6700", bad: "#cf222e" };
 export const MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace";
 
 export const esc = (s: unknown): string =>
@@ -12,7 +12,7 @@ export const esc = (s: unknown): string =>
 
 /** A clickable link: classic blue and underlined. `href` must already be a safe http(s) URL. */
 export const link = (href: string, text: string, extra = ""): string =>
-  `<a href="${esc(href)}" style="color:${C.link};text-decoration:underline;${extra}">${esc(text)}</a>`;
+  `<a href="${esc(href)}" style="color:${C.link};text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;${extra}">${esc(text)}</a>`;
 
 /** Section label. */
 export const h2 = (t: string): string =>
@@ -34,7 +34,7 @@ export function open(title: string, subtitle: string): string {
 <body style="margin:0;padding:0;background:${C.page};-webkit-text-size-adjust:100%">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.page}"><tr><td align="center" class="outer" style="padding:20px 10px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="card" style="max-width:600px;background:${C.card};border:1px solid ${C.rule}"><tr>
-<td class="inner" style="padding:18px 20px;font:13px/1.45 ${MONO};color:${C.ink}">
+<td class="inner" style="padding:18px 20px;font:13px/1.6 ${MONO};color:${C.ink}">
 <div style="border-bottom:1px solid ${C.rule};padding-bottom:8px">
 <div style="font:bold 15px/1.3 ${MONO};color:${C.ink}">${esc(title)}</div>
 <div style="font:12px/1.5 ${MONO};color:${C.muted}">${esc(subtitle)}</div></div>`;
