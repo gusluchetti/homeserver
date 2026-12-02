@@ -180,6 +180,20 @@ services:
     security_opt: ["no-new-privileges:true"]
     # No published port: reached only through cloudflared on the `media` network.
 
+  cloudflared:
+    <<: *common
+    container_name: cloudflared
+    image: cloudflare/cloudflared:2026.11.2
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+    dns: [1.1.1.1, 1.0.0.1]
+    depends_on: [media-mcp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # Remotely managed tunnel "media": its only route is media-mcp.luchetti.dev -> http://media-mcp:8787.
+    # (The donguri tunnel is separate and untouched.)
+
 volumes:
   caddy_data:
   caddy_config:
