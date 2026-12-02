@@ -261,7 +261,9 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
           };
         }
 
-        const r = await deps.seerr.createRequest(args.type, args.tmdbId, seasons);
+        // Anime movies go to the normal movies folder but use the anime quality profile (Seerr only routes anime series).
+        const profileId = args.type === "movie" && details.anime ? ((await attempt(deps.radarr.animeProfileId())) ?? undefined) : undefined;
+        const r = await deps.seerr.createRequest(args.type, args.tmdbId, seasons, profileId);
         return {
           summary: `Requested ${label}${seasons ? ` (season${seasons.length === 1 ? "" : "s"} ${seasons.join(", ")})` : ""}; ${r.status === "approved" ? "approved, downloading will start soon" : "waiting for approval in Seerr"}.`,
           data: { requestId: r.id, title: details.title, year: details.year, type: args.type, anime: details.anime, seasons: seasons ?? null, requestStatus: r.status, usedToday: used + 1, dailyLimit: deps.dailyRequestLimit },

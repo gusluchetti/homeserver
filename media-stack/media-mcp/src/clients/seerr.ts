@@ -101,11 +101,13 @@ export class SeerrClient extends JsonClient {
     }
   }
 
-  async createRequest(type: MediaType, tmdbId: number, seasons?: number[]): Promise<{ id: number; status: "approved" | "pending" | "other" }> {
+  /** profileId overrides the Sonarr/Radarr quality profile (Seerr routes anime only for series, so anime movies pass it). */
+  async createRequest(type: MediaType, tmdbId: number, seasons?: number[], profileId?: number): Promise<{ id: number; status: "approved" | "pending" | "other" }> {
     const r = await this.request<{ id: number; status: number }>("POST", "/api/v1/request", undefined, {
       mediaType: type,
       mediaId: tmdbId,
       ...(type === "tv" ? { seasons } : {}),
+      ...(profileId ? { profileId } : {}),
     });
     return { id: r.id, status: r.status === 2 ? "approved" : r.status === 1 ? "pending" : "other" };
   }

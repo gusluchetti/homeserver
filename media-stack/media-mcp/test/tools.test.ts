@@ -180,6 +180,19 @@ describe("request_media", () => {
     expect(r.data).toMatchObject({ requestId: 11, usedToday: 1, dailyLimit: 10 });
   });
 
+  test("anime movie: requested with Radarr's anime quality profile (same movies folder)", async () => {
+    const mv = fx("seerr-movie");
+    mv.genres = [{ id: 16, name: "Animation" }];
+    mv.originalLanguage = "ja";
+    const { deps, seerrF } = setup({
+      seerr: { "GET /api/v1/movie/261392": mv },
+      radarr: { "GET /api/v3/qualityprofile": [{ id: 7, name: "HD Bluray + WEB" }, { id: 8, name: "[Anime] Remux-1080p" }] },
+    });
+    const r = await (await connect(deps)).call("request_media", { tmdbId: 261392, type: "movie" });
+    expect(r.isError).toBe(false);
+    expect(seerrF.calls.at(-1)!.body).toEqual({ mediaType: "movie", mediaId: 261392, profileId: 8 });
+  });
+
   test("tv: defaults to all seasons, skipping ones already requested/available", async () => {
     const tv = fx("seerr-tv-monster");
     tv.mediaInfo = { status: 1, requests: [] };

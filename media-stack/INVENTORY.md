@@ -36,7 +36,7 @@ Also: `groups/docker-compose.gaming.yaml` (Minecraft; unrelated). Stray stopped 
 
 - qBittorrent: default save path already `/data/torrents`; temp path disabled; WebUI bound `*`. (Stale `/downloads/` entries are the unused image defaults.) Categories file exists, contents not yet reviewed.
 - Jellyfin: no user in the container (runs root, so files under `data/` are root-owned), no GPU devices passed, env has `NVIDIA_VISIBLE_DEVICES=all` from the image but runtime is runc.
-- Jellyfin libraries (container paths): Anime `/media/anime`, Movies `/media/movies`, Music `/media/music`, TV Shows `/media/tv`. There is **no anime-movies library**. Plugins: AniDB 9.0.0.0, AniList 10.0.0.0. Remote access enabled; wizard complete. Users/watch history are in `config/data/jellyfin.db`/`library.db` (not read; need a backup before any change).
+- (Snapshot from before the stack was built; current layout is in RUNBOOK "Library layout".) Jellyfin libraries (container paths): Anime `/media/anime`, Movies `/media/movies`, Music `/media/music`, TV Shows `/media/tv`. There is **no anime-movies library**. Plugins: AniDB 9.0.0.0, AniList 10.0.0.0. Remote access enabled; wizard complete. Users/watch history are in `config/data/jellyfin.db`/`library.db` (not read; need a backup before any change).
 
 ## Storage
 

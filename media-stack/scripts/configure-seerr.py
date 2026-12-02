@@ -15,23 +15,27 @@ def call(url, key, method="GET", body=None, hdr="X-Api-Key"):
         t = f.read()
         return json.loads(t) if t else None
 
+def tag(port, key, label):
+    return next(t["id"] for t in call(f"http://{HOST}:{port}/api/v3/tag", key) if t["label"] == label)
+
 def profiles(port, key):
     return {p["name"]: p["id"] for p in call(f"http://{HOST}:{port}/api/v3/qualityprofile", key)}
 
 existing = {k: call(f"{SEERR}/settings/{k}", seerr_key) for k in ("sonarr", "radarr")}
 
-# --- Sonarr
+# --- Sonarr: anime series go to the same tv folder; only series type, profile and tag differ (run configure-anime-tags.py first)
 sp = profiles(8989, env["SONARR_API_KEY"])
 sonarr = dict(name="Sonarr", hostname="sonarr", port=8989, apiKey=env["SONARR_API_KEY"], useSsl=False, baseUrl="",
-    activeProfileId=sp["WEB-1080p"], activeProfileName="WEB-1080p", activeDirectory="/data/media/tv",
+    activeProfileId=sp["Standard"], activeProfileName="Standard", activeDirectory="/data/media/tv",
     seriesType="standard", animeSeriesType="anime",
-    activeAnimeProfileId=sp["[Anime] Remux-1080p"], activeAnimeProfileName="[Anime] Remux-1080p",
-    activeAnimeDirectory="/data/media/anime", enableSeasonFolders=True, isDefault=True, is4k=False,
-    syncEnabled=True, preventSearch=False, tags=[], animeTags=[])
-# --- Radarr
+    activeAnimeProfileId=sp["[Anime] Standard"], activeAnimeProfileName="[Anime] Standard",
+    activeAnimeDirectory="/data/media/tv", enableSeasonFolders=True, isDefault=True, is4k=False,
+    syncEnabled=True, preventSearch=False, tags=[], animeTags=[tag(8989, env["SONARR_API_KEY"], "anime")])
+# --- Radarr: Seerr has no anime routing for movies; anime movies land in movies, Radarr auto-tags them,
+# media-mcp requests them with the anime profile
 rp = profiles(7878, env["RADARR_API_KEY"])
 radarr = dict(name="Radarr", hostname="radarr", port=7878, apiKey=env["RADARR_API_KEY"], useSsl=False, baseUrl="",
-    activeProfileId=rp["HD Bluray + WEB"], activeProfileName="HD Bluray + WEB", activeDirectory="/data/media/movies",
+    activeProfileId=rp["Standard"], activeProfileName="Standard", activeDirectory="/data/media/movies",
     minimumAvailability="released", isDefault=True, is4k=False, syncEnabled=True, preventSearch=False, tags=[])
 
 for kind, cfg in (("sonarr", sonarr), ("radarr", radarr)):

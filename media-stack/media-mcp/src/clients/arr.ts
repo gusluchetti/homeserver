@@ -119,4 +119,10 @@ export class RadarrClient extends JsonClient {
   async searchMovie(movieId: number): Promise<void> {
     await this.request("POST", "/api/v3/command", undefined, { name: "MoviesSearch", movieIds: [movieId] });
   }
+
+  /** Id of the Recyclarr-managed anime quality profile ("[Anime] ..."), or null if there is none. */
+  async animeProfileId(): Promise<number | null> {
+    const list = await this.request<{ id: number; name: string }[]>("GET", "/api/v3/qualityprofile");
+    return list?.find((p) => p.name.startsWith("[Anime]"))?.id ?? null;
+  }
 }

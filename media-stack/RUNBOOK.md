@@ -4,7 +4,19 @@
 - Start/refresh: `docker compose up -d` (from this folder). Optional subtitles: `--profile subtitles`.
 - Update an app: change its pinned tag in `compose.yaml`, `docker compose pull <svc> && docker compose up -d <svc>`. Bump one at a time; DB migrations are one-way.
 - Recyclarr (v9 runs as a server; daily sync 03:00 set in `config/recyclarr/settings.yml`): sync now with `docker compose exec recyclarr recyclarr sync` (add `--preview` for a dry run). Profiles via `trash_id`, TRaSH naming (Jellyfin variants: `[tvdbid-…]` series folders, `[tmdbid-…]` movie folders) in `config/recyclarr/recyclarr.yml`. Uses 1.1.1.1 DNS (ISP DNS times out on github.com).
-- Re-link Seerr to Sonarr/Radarr (idempotent): `python3 -I scripts/configure-seerr.py`.
+- Re-link Seerr to Sonarr/Radarr (idempotent): `python3 -I scripts/configure-anime-tags.py && python3 -I scripts/configure-seerr.py`.
+
+## Library layout (anime is a tag, not a folder)
+- Only two video folders and Jellyfin libraries: `/data/media/tv` (TV Shows) and `/data/media/movies` (Movies). Anime series live in tv, anime movies in movies. Do not add anime folders or libraries back.
+- Anime = Sonarr/Radarr tag `anime` + quality profile `[Anime] Standard` (+ Sonarr series type Anime). Auto Tagging rule "Anime" (Sonarr: series type Anime; Radarr: genre Animation + original language Japanese) tags them however they were added; `scripts/configure-anime-tags.py` recreates it.
+- Seerr routes anime series to tv with series type anime, the anime profile and the tag. Seerr has no anime routing for movies: media-mcp requests anime movies with the `[Anime]` profile; a movie requested in the Seerr UI gets `Standard` (change it in Radarr if needed).
+- Jellyfin metadata: TV Shows = TheTVDB, TheMovieDb, AniList (matches Sonarr's TVDB numbering and the `[tvdbid-…]` folders); Movies = TheMovieDb, OMDb, AniList. Nothing is saved next to the media (SaveLocalMetadata off). Plugins: TheTVDB, AniList, AniDB.
+- Full metadata reset: Dashboard -> Libraries -> ⋯ -> Refresh metadata -> "Replace all metadata" + "Replace existing images". Watch history is keyed by provider ids and can drop when ids change: snapshot played/resume state first (`/Users/{id}/Items?Recursive=true&IncludeItemTypes=Episode,Movie&EnableUserData=true`).
+
+## Quality profiles (Recyclarr, `config/recyclarr/recyclarr.yml`)
+- Sonarr and Radarr each have exactly two: `Standard` and `[Anime] Standard` (TRaSH WEB-1080p / HD Bluray + WEB / [Anime] Remux-1080p custom formats and scores, qualities overridden). Stock profiles were deleted.
+- Never below 720p; 2160p > 1080p > 720p, so a search grabs the best available. Upgrades stop at 1080p (disk); set `until_quality: 2160p` for 4K upgrades. No 4K remuxes; DV without HDR fallback scored -10000.
+- After editing the YAML: `docker compose restart recyclarr` (the v9 server reads the config at start), then `docker compose exec recyclarr recyclarr sync --preview`, then without `--preview`.
 
 ## Private HTTPS names (Caddy, tailnet only)
 - `https://{jellyfin,seerr,sonarr,radarr,prowlarr,qbit}.home.luchetti.dev` -> DNS A records (Cloudflare, DNS-only) point at the server's Tailscale IP (`TS_IP`), so only tailnet devices connect.
@@ -35,7 +47,7 @@
 
 ## Known quirks
 - Jellyfin keeps items whose files vanished when a library folder is completely empty (it assumes an unmounted drive). Delete such leftovers in the Jellyfin UI.
-- Older non-anime shows are often only on Blu-ray; the TRaSH WEB-1080p profile rejects those. Use profile "HD-1080p" (or "HD - 720p/1080p") for such a series in Sonarr.
+- Recyclarr v9 keeps its config loaded: a YAML change does nothing until `docker compose restart recyclarr` (a sync then reports "changes: none").
 
 ## Upgrades
 - Done 2026-12-02: Sonarr 4.0.20, Prowlarr 3.1.0, Radarr 7.0.3, Jellyfin 10.10.3 -> 10.10.7 -> 12.4 (data, watch history and resume points verified after each).

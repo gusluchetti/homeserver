@@ -1,6 +1,12 @@
 # Recyclarr v9 — guide-backed quality profiles (one trash_id pulls profile, CFs and scores from TRaSH).
-# Anime is a separate quality profile, not a separate instance.
+# Anime is a tag + its own quality profile, not a separate folder or instance (anime lives in tv/ and movies/).
 # Find IDs: https://github.com/TRaSH-Guides/Guides/tree/master/docs/json/{sonarr,radarr}/quality-profiles
+#
+# Quality policy (all profiles): never below 720p, higher always preferred.
+#   qualities are listed best first (quality_sort: top); within a group TRaSH CF scores pick the release.
+#   The first search grabs the best that exists (4K if available); upgrades stop at 1080p so the library is not
+#   re-downloaded in 4K (disk). For 4K upgrades too, set until_quality to "2160p".
+#   No remuxes except 1080p anime (4K remuxes are 40-80 GB). DV without HDR fallback is blocked (wrong colours).
 
 sonarr:
   sonarr:
@@ -17,14 +23,38 @@ sonarr:
         daily: default
         anime: default
     quality_profiles:
-      - trash_id: 72dae194fc92bf828f32cde7744e51a1   # WEB-1080p
+      - trash_id: 72dae194fc92bf828f32cde7744e51a1   # WEB-1080p (CFs/scores), qualities widened
+        name: Standard
         reset_unmatched_scores:
           enabled: true
-      - trash_id: 20e0fc959f1f1704bed501f23bdae76f   # [Anime] Remux-1080p
+        upgrade: { allowed: true, until_quality: 1080p }
+        qualities:
+          - name: 2160p
+            qualities: [WEBDL-2160p, WEBRip-2160p, Bluray-2160p, HDTV-2160p]
+          - name: 1080p
+            qualities: [WEBDL-1080p, WEBRip-1080p, Bluray-1080p, HDTV-1080p]
+          - name: 720p
+            qualities: [WEBDL-720p, WEBRip-720p, Bluray-720p, HDTV-720p]
+      - trash_id: 20e0fc959f1f1704bed501f23bdae76f   # [Anime] Remux-1080p (CFs/scores), no SD
+        name: "[Anime] Standard"
         reset_unmatched_scores:
           enabled: true
           except:
             - "Anime: Foreign dub (blocked)"
+        upgrade: { allowed: true, until_quality: 1080p }
+        qualities:
+          - name: 2160p
+            qualities: [WEBDL-2160p, WEBRip-2160p, Bluray-2160p, HDTV-2160p]
+          - name: 1080p
+            qualities: [Bluray-1080p Remux, Bluray-1080p, WEBDL-1080p, WEBRip-1080p, HDTV-1080p]
+          - name: 720p
+            qualities: [WEBDL-720p, WEBRip-720p, Bluray-720p, HDTV-720p]
+    custom_formats:
+      - trash_ids: [9b27ab6498ec0f31a3353992e19434ca]   # DV (w/o HDR fallback)
+        score: -10000
+        assign_scores_to:
+          - trash_id: 72dae194fc92bf828f32cde7744e51a1
+          - trash_id: 20e0fc959f1f1704bed501f23bdae76f
 
 radarr:
   radarr:
@@ -38,11 +68,35 @@ radarr:
         rename: true
         standard: jellyfin-tmdb
     quality_profiles:
-      - trash_id: d1d67249d3890e49bc12e275d989a7e9   # HD Bluray + WEB
+      - trash_id: d1d67249d3890e49bc12e275d989a7e9   # HD Bluray + WEB (CFs/scores), qualities widened
+        name: Standard
         reset_unmatched_scores:
           enabled: true
-      - trash_id: 722b624f9af1e492284c4bc842153a38   # [Anime] Remux-1080p
+        upgrade: { allowed: true, until_quality: 1080p }
+        qualities:
+          - name: 2160p
+            qualities: [WEBDL-2160p, WEBRip-2160p, Bluray-2160p, HDTV-2160p]
+          - name: 1080p
+            qualities: [Bluray-1080p, WEBDL-1080p, WEBRip-1080p, HDTV-1080p]
+          - name: 720p
+            qualities: [Bluray-720p, WEBDL-720p, WEBRip-720p, HDTV-720p]
+      - trash_id: 722b624f9af1e492284c4bc842153a38   # [Anime] Remux-1080p (CFs/scores), no SD
+        name: "[Anime] Standard"
         reset_unmatched_scores:
           enabled: true
           except:
             - "Anime: Foreign dub (blocked)"
+        upgrade: { allowed: true, until_quality: 1080p }
+        qualities:
+          - name: 2160p
+            qualities: [WEBDL-2160p, WEBRip-2160p, Bluray-2160p, HDTV-2160p]
+          - name: 1080p
+            qualities: [Remux-1080p, Bluray-1080p, WEBDL-1080p, WEBRip-1080p, HDTV-1080p]
+          - name: 720p
+            qualities: [Bluray-720p, WEBDL-720p, WEBRip-720p, HDTV-720p]
+    custom_formats:
+      - trash_ids: [923b6abef9b17f937fab56cfcf89e1f1]   # DV (w/o HDR fallback)
+        score: -10000
+        assign_scores_to:
+          - trash_id: d1d67249d3890e49bc12e275d989a7e9
+          - trash_id: 722b624f9af1e492284c4bc842153a38
