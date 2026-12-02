@@ -8,31 +8,31 @@
 	header Strict-Transport-Security "max-age=31536000"
 }
 
-jellyfin.home.luchetti.dev {
+jellyfin.{$HOME_DOMAIN} {
 	import secure
 	reverse_proxy jellyfin:8096
 }
-seerr.home.luchetti.dev {
+seerr.{$HOME_DOMAIN} {
 	import secure
 	reverse_proxy seerr:5055
 }
-sonarr.home.luchetti.dev {
+sonarr.{$HOME_DOMAIN} {
 	import secure
 	reverse_proxy sonarr:8989
 }
-radarr.home.luchetti.dev {
+radarr.{$HOME_DOMAIN} {
 	import secure
 	reverse_proxy radarr:7878
 }
-lidarr.home.luchetti.dev {
+lidarr.{$HOME_DOMAIN} {
 	import secure
 	reverse_proxy lidarr:8686
 }
-prowlarr.home.luchetti.dev {
+prowlarr.{$HOME_DOMAIN} {
 	import secure
 	reverse_proxy prowlarr:9696
 }
-qbit.home.luchetti.dev {
+qbit.{$HOME_DOMAIN} {
 	import secure
 	reverse_proxy qbittorrent:8081
 }

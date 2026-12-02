@@ -30,7 +30,7 @@ services:
   jellyfin:
     <<: *common
     container_name: jellyfin
-    hostname: bebop-node              # matches ServerName (Dashboard -> General) used by the apps
+    hostname: ${JELLYFIN_HOSTNAME:-jellyfin}   # set it to Jellyfin's server name (Dashboard > General), which the apps show
     healthcheck: { <<: *hc, test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8096/health"] }
     image: jellyfin/jellyfin:12.4     # keep until we deliberately upgrade (DB migrations are one-way)
     # Runs as root today because existing config/data files are root-owned; revisit when upgrading.
@@ -43,7 +43,7 @@ services:
     ports:
       - ${BIND_ADDR}:8096:8096
     devices:
-      - nvidia.com/gpu=all               # RTX 3050 via CDI (nvidia-container-toolkit); no Docker runtime config needed
+      - nvidia.com/gpu=all               # NVIDIA GPU via CDI (nvidia-container-toolkit); no Docker runtime config needed
 
   seerr:
     <<: *common
@@ -218,6 +218,7 @@ services:
     environment:
       TZ: ${TZ}
       CF_DNS_TOKEN: ${CF_DNS_TOKEN}
+      HOME_DOMAIN: ${HOME_DOMAIN}       # sites are <app>.${HOME_DOMAIN} (Caddyfile)
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data              # certificates + ACME account (Docker volume: root-owned, no host perms needed)
@@ -276,8 +277,7 @@ services:
     depends_on: [media-mcp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    # Remotely managed tunnel "media": its only route is media-mcp.luchetti.dev -> http://media-mcp:8787.
-    # (The donguri tunnel is separate and untouched.)
+    # Remotely managed tunnel "media": its only route is the MCP_PUBLIC_URL host -> http://media-mcp:8787.
 
   # ── Stats, weekly email, alerts ───────────────────────────────────────────
   socket-proxy:
