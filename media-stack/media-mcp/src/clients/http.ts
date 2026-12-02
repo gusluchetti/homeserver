@@ -34,7 +34,7 @@ export class JsonClient {
     this.timeoutMs = opts.timeoutMs ?? 10_000;
   }
 
-  protected async request<T>(method: "GET" | "POST", path: string, query?: Record<string, string | number | undefined>, body?: unknown): Promise<T> {
+  protected async request<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, query?: Record<string, string | number | undefined>, body?: unknown, timeoutMs?: number): Promise<T> {
     const url = new URL(this.base + path);
     for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v));
     let res: Response;
@@ -47,7 +47,7 @@ export class JsonClient {
           ...this.authHeaders(this.opts.apiKey),
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: AbortSignal.timeout(timeoutMs ?? this.timeoutMs),
       });
     } catch (e) {
       const timeout = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");

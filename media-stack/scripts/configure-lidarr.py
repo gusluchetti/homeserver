@@ -72,7 +72,7 @@ mp_id = upsert(LIDARR, LKEY, "metadataprofile", METADATA_NAME, mp)
 # --- root folder
 roots = call(f"{LIDARR}/rootfolder", LKEY)
 root = dict(name="Music", path="/data/media/music", defaultQualityProfileId=qp_id, defaultMetadataProfileId=mp_id,
-            defaultMonitorOption="all", defaultNewItemMonitorOption="all", defaultTags=[])
+            defaultMonitorOption="existing", defaultNewItemMonitorOption="none", defaultTags=[])
 cur = [r for r in roots if r["path"].rstrip("/") == "/data/media/music"]
 if cur:
     root["id"] = cur[0]["id"]

@@ -14,6 +14,10 @@ export interface Config {
   sonarr: ServiceConfig;
   radarr: ServiceConfig;
   jellyfin: ServiceConfig;
+  lidarr: ServiceConfig;
+  homestats: ServiceConfig;
+  /** Jellyfin user for next_up / mark_watched (default: first administrator). */
+  jellyfinUser?: string;
   passphraseHash: string;
   dailyRequestLimit: number;
 }
@@ -28,6 +32,10 @@ const REQUIRED = [
   "RADARR_API_KEY",
   "JELLYFIN_URL",
   "JELLYFIN_API_KEY",
+  "LIDARR_URL",
+  "LIDARR_API_KEY",
+  "HOMESTATS_URL",
+  "HOMESTATS_TOKEN",
   "MCP_PASSPHRASE_HASH",
 ] as const;
 
@@ -52,6 +60,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     sonarr: { url: get("SONARR_URL"), apiKey: get("SONARR_API_KEY") },
     radarr: { url: get("RADARR_URL"), apiKey: get("RADARR_API_KEY") },
     jellyfin: { url: get("JELLYFIN_URL"), apiKey: get("JELLYFIN_API_KEY") },
+    lidarr: { url: get("LIDARR_URL"), apiKey: get("LIDARR_API_KEY") },
+    homestats: { url: get("HOMESTATS_URL"), apiKey: get("HOMESTATS_TOKEN") },
+    jellyfinUser: env.JELLYFIN_USER?.trim() || undefined,
     passphraseHash: get("MCP_PASSPHRASE_HASH"),
     dailyRequestLimit: limit,
   };

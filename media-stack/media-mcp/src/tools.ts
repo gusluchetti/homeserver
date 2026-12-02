@@ -1,6 +1,8 @@
 /**
- * MCP tools. Requests go through Seerr (single source of truth, applies anime routing).
- * Sonarr/Radarr/Jellyfin are read-only here, except `retry_search` which may only trigger a search command.
+ * MCP tools. Movie/series requests go through Seerr (single source of truth, applies anime routing); music
+ * requests go to Lidarr (Seerr has no music). Writes are limited to: creating requests (daily limit shared
+ * by request_media and request_album), `retry_search` (search command only), and `mark_watched` (Jellyfin
+ * play state of one user). Server stats come read-only from homestats.
  * Out of scope on purpose: deleting anything, changing settings, raw API passthrough, shell/Docker access.
  */
 import type { Database } from "bun:sqlite";
@@ -8,8 +10,10 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import type { RadarrClient, SonarrClient, QueueItem } from "./clients/arr.js";
+import type { HomestatsClient } from "./clients/homestats.js";
 import { HttpError } from "./clients/http.js";
 import type { JellyfinClient } from "./clients/jellyfin.js";
+import type { LidarrClient } from "./clients/lidarr.js";
 import { availability, MEDIA_STATUS, type MediaType, type SeerrClient, type SeerrDetails } from "./clients/seerr.js";
 import { dayKey, nowSec } from "./db.js";
 
@@ -17,7 +21,9 @@ export interface Deps {
   seerr: SeerrClient;
   sonarr: SonarrClient;
   radarr: RadarrClient;
+  lidarr: LidarrClient;
   jellyfin: JellyfinClient;
+  homestats: HomestatsClient;
   db: Database;
   dailyRequestLimit: number;
   timezone: string;
@@ -121,9 +127,39 @@ function unrequestedSeasons(details: SeerrDetails, seasons: number[]): number[] 
 const todaysRequests = (deps: Deps): number =>
   (
     deps.db
-      .query("SELECT COUNT(*) AS n FROM audit WHERE tool = 'request_media' AND status = 'ok' AND day = ?")
+      .query("SELECT COUNT(*) AS n FROM audit WHERE tool IN ('request_media', 'request_album') AND status = 'ok' AND day = ?")
       .get(dayKey(deps.timezone, deps.now?.())) as { n: number }
   ).n;
+
+type Picked = { kind: "picked"; tmdbId: number; type: MediaType; details: SeerrDetails } | { kind: "outcome"; outcome: Outcome };
+
+/** tmdbId (+type) or a text query -> one title, or an outcome asking the user to choose. */
+async function pickTitle(deps: Deps, args: { tmdbId?: number; type?: MediaType; query?: string }): Promise<Picked> {
+  let tmdbId = args.tmdbId;
+  let type = args.type;
+  if (!tmdbId) {
+    if (!args.query) return { kind: "outcome", outcome: { summary: "Provide a tmdbId or a query.", data: { error: "missing_input" }, status: "refused" } };
+    const found = await deps.seerr.search(args.query, type);
+    const known = found.filter((c) => c.status !== "not_requested");
+    const pick = found.length === 1 ? found[0] : known.length === 1 ? known[0] : undefined;
+    if (!pick) {
+      return {
+        kind: "outcome",
+        outcome: {
+          summary: found.length ? `Several titles match "${args.query.slice(0, 60)}". Which one?` : `Nothing found for "${args.query.slice(0, 60)}".`,
+          data: { candidates: found.slice(0, 8) },
+          status: found.length ? "ok" : "refused",
+        },
+      };
+    }
+    tmdbId = pick.tmdbId;
+    type = pick.type;
+  }
+  const r = await resolve(deps, tmdbId, type);
+  if (r.kind === "none") return { kind: "outcome", outcome: { summary: `No title found with TMDB id ${tmdbId}.`, data: { error: "not_found" }, status: "refused" } };
+  if (r.kind === "ambiguous") return { kind: "outcome", outcome: ambiguous(r.options) };
+  return { kind: "picked", tmdbId, type: r.type, details: r.details };
+}
 
 // ---- library presence (Jellyfin + Sonarr/Radarr), independent of what Seerr believes ---------
 
@@ -283,27 +319,9 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
     },
     async (args) =>
       run(deps, "get_status", args, clientId, async () => {
-        let tmdbId = args.tmdbId;
-        let type = args.type;
-        if (!tmdbId) {
-          if (!args.query) return { summary: "Provide a tmdbId or a query.", data: { error: "missing_input" }, status: "refused" };
-          const found = await deps.seerr.search(args.query, type);
-          const known = found.filter((c) => c.status !== "not_requested");
-          const pick = found.length === 1 ? found[0] : known.length === 1 ? known[0] : undefined;
-          if (!pick) {
-            return {
-              summary: found.length ? `Several titles match "${args.query.slice(0, 60)}". Which one?` : `Nothing found for "${args.query.slice(0, 60)}".`,
-              data: { candidates: found.slice(0, 8) },
-              status: found.length ? "ok" : "refused",
-            };
-          }
-          tmdbId = pick.tmdbId;
-          type = pick.type;
-        }
-        const r = await resolve(deps, tmdbId, type);
-        if (r.kind === "none") return { summary: `No title found with TMDB id ${tmdbId}.`, data: { error: "not_found" }, status: "refused" };
-        if (r.kind === "ambiguous") return ambiguous(r.options);
-        return titleStatus(deps, tmdbId, r.type, r.details);
+        const p = await pickTitle(deps, args);
+        if (p.kind === "outcome") return p.outcome;
+        return titleStatus(deps, p.tmdbId, p.type, p.details);
       }),
   );
 
@@ -311,15 +329,15 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
     "get_queue",
     {
       title: "What is downloading",
-      description: "Everything currently downloading across Sonarr and Radarr: title, progress, ETA, status and warnings." + untrusted,
+      description: "Everything currently downloading across Sonarr, Radarr and Lidarr (music): title, progress, ETA, status and warnings." + untrusted,
       inputSchema: {},
       annotations: { title: "What is downloading", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async () =>
       run(deps, "get_queue", {}, clientId, async () => {
-        const [s, r] = await Promise.all([attempt(deps.sonarr.queue()), attempt(deps.radarr.queue())]);
-        const unavailable = [s ? null : "sonarr", r ? null : "radarr"].filter(Boolean);
-        const all = [...(s ?? []), ...(r ?? [])];
+        const [s, r, l] = await Promise.all([attempt(deps.sonarr.queue()), attempt(deps.radarr.queue()), attempt(deps.lidarr.queue())]);
+        const unavailable = [s ? null : "sonarr", r ? null : "radarr", l ? null : "lidarr"].filter(Boolean);
+        const all = [...(s ?? []), ...(r ?? []), ...(l ?? [])];
         const items = all.slice(0, SHOWN_QUEUE_ITEMS).map(({ seriesId: _s, movieId: _m, ...rest }) => rest);
         const warnings = all.filter((i) => i.warning).length;
         const head = all.length ? `${all.length} download${all.length === 1 ? "" : "s"} in progress${warnings ? `, ${warnings} with warnings` : ""}.` : "Nothing is downloading right now.";
@@ -392,6 +410,282 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
         return { summary: `Triggered a new search for ${m.title}.`, data: { title: m.title } };
       }),
   );
+  // ---- music (Lidarr) -------------------------------------------------------------------------
+
+  server.registerTool(
+    "search_music",
+    {
+      title: "Search music albums",
+      description:
+        "Search albums (MusicBrainz, through Lidarr) by artist and/or album name, e.g. \"Daft Punk Discovery\". Returns up to 8 candidates with albumId, artist, year, type (Album/EP/Single, plus secondary types like Live, Compilation, Soundtrack, Remix) and library state. Use before request_album." +
+        untrusted,
+      inputSchema: { query: z.string().min(1).max(200) },
+      annotations: { title: "Search music albums", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (args) =>
+      run(deps, "search_music", args, clientId, async () => {
+        const results = await deps.lidarr.searchAlbums(args.query);
+        const have = results.filter((r) => r.inLibrary).length;
+        return {
+          summary: results.length ? `${results.length} album candidate${results.length === 1 ? "" : "s"} for "${args.query.slice(0, 60)}"${have ? `; ${have} already in the library` : ""}.` : `No albums found for "${args.query.slice(0, 60)}".`,
+          data: { results },
+        };
+      }),
+  );
+
+  server.registerTool(
+    "request_album",
+    {
+      title: "Request a music album",
+      description:
+        "Add one album to Lidarr and search for it (FLAC preferred, MP3/AAC 320 fallback); it then shows up in Jellyfin's Music library. Only that album is downloaded, not the artist's discography. Counts toward the same daily request limit as request_media. Only call after search_music identified the right album; ask the user when several are plausible (remaster vs original, deluxe editions, live albums).",
+      inputSchema: { albumId: z.string().uuid() },
+      annotations: { title: "Request a music album", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (args) =>
+      run(deps, "request_album", args, clientId, async () => {
+        const used = todaysRequests(deps);
+        if (used >= deps.dailyRequestLimit) {
+          return { summary: `Daily request limit reached (${used} of ${deps.dailyRequestLimit} used today). Try again tomorrow.`, data: { error: "daily_limit", used, limit: deps.dailyRequestLimit }, status: "refused" };
+        }
+        const r = await deps.lidarr.requestAlbum(args.albumId);
+        if (!r) return { summary: `No album with id ${args.albumId} was found. Use search_music first.`, data: { error: "not_found" }, status: "refused" };
+        const label = `${r.artist} - ${r.title}`;
+        if (r.action === "already_downloaded") return { summary: `${label} is already in the library. Nothing to do.`, data: { ...r }, status: "refused" };
+        return {
+          summary: `Requested ${label}; Lidarr is searching for it now.`,
+          data: { ...r, usedToday: used + 1, dailyLimit: deps.dailyRequestLimit },
+        };
+      }),
+  );
+
+  // ---- watching (Jellyfin play state) ---------------------------------------------------------
+
+  server.registerTool(
+    "next_up",
+    {
+      title: "What to watch next",
+      description: "Continue watching (in-progress movies/episodes with progress) and the next unwatched episode of each show being watched, for the server's Jellyfin user." + untrusted,
+      inputSchema: { limit: z.number().int().min(1).max(30).optional() },
+      annotations: { title: "What to watch next", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (args) =>
+      run(deps, "next_up", args, clientId, async () => {
+        const items = await deps.jellyfin.upNext(args.limit ?? 10);
+        const resume = items.filter((i) => i.kind === "resume").length;
+        return {
+          summary: items.length ? `${resume} in progress, ${items.length - resume} next episode${items.length - resume === 1 ? "" : "s"} up.` : "Nothing in progress and no next episodes.",
+          data: { items },
+        };
+      }),
+  );
+
+  server.registerTool(
+    "mark_watched",
+    {
+      title: "Mark as watched / unwatched",
+      description:
+        "Set Jellyfin play state for a movie or series by title. For series: no season = every regular episode; season only = that season; season + episode = that episode; add through=true to mark everything from S1E1 up to and including that episode (e.g. \"I'm caught up to S2E5\"). watched=false marks unwatched. Only changes play state; never deletes anything. If several titles match, it returns them so the user can choose (pass year to disambiguate).",
+      inputSchema: {
+        title: z.string().min(1).max(200),
+        year: z.number().int().min(1900).max(2100).optional(),
+        season: z.number().int().min(0).max(100).optional(),
+        episode: z.number().int().min(1).max(5000).optional(),
+        through: z.boolean().optional(),
+        watched: z.boolean().optional(),
+      },
+      annotations: { title: "Mark as watched / unwatched", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (args) =>
+      run(deps, "mark_watched", args, clientId, async () => {
+        const watched = args.watched ?? true;
+        if (args.episode !== undefined && args.season === undefined) return { summary: "Give the season together with the episode.", data: { error: "missing_season" }, status: "refused" };
+        let matches = await deps.jellyfin.findTitle(args.title);
+        if (args.year) matches = matches.filter((m) => m.year === null || Math.abs(m.year - args.year!) <= 1);
+        if (!matches.length) return { summary: `"${args.title.slice(0, 60)}" is not in the Jellyfin library.`, data: { error: "not_found" }, status: "refused" };
+        if (matches.length > 1) {
+          return { summary: `Several titles match "${args.title.slice(0, 60)}". Which one?`, data: { candidates: matches.map(({ id: _id, ...m }) => m) }, status: "refused" };
+        }
+        const t = matches[0]!;
+        const label = `${t.title}${t.year ? ` (${t.year})` : ""}`;
+        const verb = watched ? "watched" : "unwatched";
+        if (t.type === "Movie") {
+          if (args.season !== undefined) return { summary: `${label} is a movie; seasons do not apply.`, data: { error: "not_series" }, status: "refused" };
+          await deps.jellyfin.setPlayed(t.id, watched);
+          return { summary: `Marked ${label} as ${verb}.`, data: { title: t.title, type: "movie", watched, changed: 1 } };
+        }
+        const eps = await deps.jellyfin.episodes(t.id, { season: args.season, episode: args.episode, through: args.through });
+        if (!eps.length) return { summary: `No matching episodes of ${label} are in the library.`, data: { error: "no_episodes" }, status: "refused" };
+        const todo = eps.filter((e) => e.played !== watched);
+        for (const e of todo) await deps.jellyfin.setPlayed(e.id, watched);
+        const scope =
+          args.season === undefined ? "all episodes" : args.episode === undefined ? `season ${args.season}` : args.through ? `everything up to S${args.season}E${args.episode}` : `S${args.season}E${args.episode}`;
+        return {
+          summary: `Marked ${scope} of ${label} as ${verb} (${todo.length} changed, ${eps.length - todo.length} already ${verb}).`,
+          data: { title: t.title, type: "series", watched, scope, changed: todo.length, unchanged: eps.length - todo.length, first: eps[0]?.code, last: eps.at(-1)?.code },
+        };
+      }),
+  );
+
+  // ---- diagnostics ------------------------------------------------------------------------------
+
+  server.registerTool(
+    "why_stuck",
+    {
+      title: "Why is this not downloading?",
+      description:
+        "Diagnose a movie or series that is missing or not downloading: request/approval state, monitoring, release dates, aired-but-missing episodes, download-client warnings (stalled, no seeds, import problems), recent failed grabs, and a live indexer search (nothing is grabbed) showing how many releases exist and why they are rejected. Takes up to a minute. Pass tmdbId (with type) or a query. Suggests retry_search when it would help." +
+        untrusted,
+      inputSchema: { tmdbId: z.number().int().positive().optional(), type: typeEnum.optional(), query: z.string().min(1).max(200).optional() },
+      annotations: { title: "Why is this not downloading?", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async (args) =>
+      run(deps, "why_stuck", args, clientId, async () => {
+        const p = await pickTitle(deps, args);
+        if (p.kind === "outcome") return p.outcome;
+        return diagnose(deps, p.tmdbId, p.type, p.details);
+      }),
+  );
+
+  // ---- server (homestats) -----------------------------------------------------------------------
+
+  server.registerTool(
+    "server_stats",
+    {
+      title: "Server health and performance",
+      description:
+        "Home server stats from homestats. With no dates: right now (CPU, RAM, GPU, temperatures, each service up/down and health, open incidents, active streams). With date (YYYY-MM-DD) or from/to: a report for those local days: uptime %, incidents, CPU/RAM/GPU averages and peaks, busiest hour, per-service uptime and resources, hours watched, top titles, library additions, requests, downloaded GB, plus the change vs the previous period of the same length. Resolve relative days (\"yesterday\", \"last week\") to dates yourself; the server time zone is America/Sao_Paulo. Data is kept for 400 days (hourly detail).",
+      inputSchema: {
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      },
+      annotations: { title: "Server health and performance", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (args) =>
+      run(deps, "server_stats", args, clientId, async () => {
+        if (!args.date && !args.from) {
+          const now = await deps.homestats.now();
+          const down = (now.containers ?? []).filter((c: any) => !c.up).map((c: any) => c.name);
+          const h = now.host ?? {};
+          return {
+            summary: `${now.stale ? "Stats are stale (collector not running?). " : ""}CPU ${h.cpuPct ?? "?"}%, RAM ${h.memUsedGb ?? "?"}/${h.memTotalGb ?? "?"} GB, GPU ${h.gpuPct ?? "?"}%, CPU ${h.cpuTempC ?? "?"} °C. ${down.length ? `Down: ${down.join(", ")}.` : "All services up."} ${(now.streams ?? []).length} active stream(s).`,
+            data: now,
+          };
+        }
+        const range = args.date ? { date: args.date } : { from: args.from, to: args.to ?? args.from };
+        const r = await deps.homestats.report(range);
+        return { summary: r.text, data: r.report };
+      }),
+  );
+
+  server.registerTool(
+    "disk_usage",
+    {
+      title: "Disk space",
+      description: "Free space on the media disk, size of movies / tv / music / torrents, space used only by seeding torrents (not hardlinked into the library), growth per week and an estimate of when the disk is full.",
+      inputSchema: {},
+      annotations: { title: "Disk space", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async () =>
+      run(deps, "disk_usage", {}, clientId, async () => {
+        const d = await deps.homestats.disk();
+        const folders = (d.folders ?? []).map((f: any) => `${f.name} ${f.gb} GB`).join(", ");
+        return {
+          summary: `${d.freeGb} GB free of ${d.totalGb} GB (${d.freePct}%).${d.growthGbPerWeek !== null ? ` Growing ${d.growthGbPerWeek} GB/week${d.weeksUntilFull ? `, full in ~${d.weeksUntilFull} weeks` : ""}.` : ""}${folders ? ` Folders: ${folders}.` : ""}`,
+          data: d,
+        };
+      }),
+  );
+}
+
+/** Ordered findings for why_stuck. Each step stops early when it already explains the situation. */
+async function diagnose(deps: Deps, tmdbId: number, type: MediaType, details: SeerrDetails): Promise<Outcome> {
+  const label = `${details.title}${details.year ? ` (${details.year})` : ""}`;
+  const findings: string[] = [];
+  const data: Record<string, unknown> = { tmdbId, type, title: details.title };
+  let suggestRetry = false;
+  const seerrState = availability(details.mediaInfo?.status);
+  const pending = (details.mediaInfo?.requests ?? []).some((r: any) => r.status === 1);
+  const done = (summary: string): Outcome => ({ summary: `${label}: ${summary}${suggestRetry ? " Suggest retry_search." : ""}`, data: { ...data, findings, suggestRetry } });
+
+  const fmtDate = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : "unknown");
+
+  if (type === "movie") {
+    const m = await deps.radarr.movieByTmdb(tmdbId);
+    if (!m) {
+      findings.push(pending ? "The Seerr request is waiting for approval." : seerrState === "not_requested" ? "It has not been requested." : `Seerr says ${seerrState}, but Radarr does not have it.`);
+      return done(findings.join(" "));
+    }
+    data.radarr = { monitored: m.monitored, hasFile: m.hasFile, isAvailable: m.isAvailable, status: m.status, minimumAvailability: m.minimumAvailability, releaseDates: m.releaseDates };
+    if (m.hasFile) {
+      findings.push("It is already downloaded.");
+      return done(findings.join(" "));
+    }
+    if (!m.monitored) findings.push("Radarr has it unmonitored, so it will not search.");
+    if (m.isAvailable === false) {
+      findings.push(`Not released yet for download (Radarr status ${m.status}, waits for ${m.minimumAvailability}; digital ${fmtDate(m.releaseDates?.digital)}, physical ${fmtDate(m.releaseDates?.physical)}).`);
+      return done(findings.join(" "));
+    }
+    const q = ((await attempt(deps.radarr.queue())) ?? []).filter((i) => i.movieId === m.id).map(({ seriesId: _s, movieId: _m, ...rest }) => rest);
+    data.queue = q;
+    if (q.length) {
+      for (const i of q) findings.push(`In the download queue: ${i.status}, ${i.progressPct}%${i.warning ? `, warning: ${i.warning}` : ""}.`);
+      return done(findings.join(" "));
+    }
+    const h = await attempt(deps.radarr.history(m.id));
+    data.history = h ?? null;
+    const failed = (h ?? []).filter((e) => e.event === "downloadFailed" || e.event === "importFailed");
+    if (failed.length) findings.push(`${failed.length} recent failure(s), latest: ${failed[0]!.event} ${fmtDate(failed[0]!.date)}${failed[0]!.detail ? ` (${failed[0]!.detail})` : ""}.`);
+    const rel = await attempt(deps.radarr.releases(m.id));
+    data.releases = rel ?? null;
+    if (!rel) findings.push("The indexer search did not answer (Radarr or Prowlarr unreachable / timed out).");
+    else if (!rel.total) findings.push("The indexers return no releases at all for it right now.");
+    else if (!rel.approved) findings.push(`${rel.total} release(s) found but none fits the quality profile. Top reasons: ${rel.topRejections.map((r) => `${r.reason} (${r.count})`).join("; ")}.`);
+    else {
+      findings.push(`${rel.approved} acceptable release(s) exist (best: ${rel.best?.quality}, ${rel.best?.seeders ?? "?"} seeders on ${rel.best?.indexer}), but nothing is downloading.`);
+      suggestRetry = true;
+    }
+    return done(findings.join(" "));
+  }
+
+  const s = await deps.sonarr.seriesByTmdb(tmdbId);
+  if (!s) {
+    findings.push(pending ? "The Seerr request is waiting for approval." : seerrState === "not_requested" ? "It has not been requested." : `Seerr says ${seerrState}, but Sonarr does not have it.`);
+    return done(findings.join(" "));
+  }
+  if (!s.monitored) findings.push("Sonarr has the series unmonitored, so it will not search.");
+  const missing = await deps.sonarr.missingEpisodes(s.id, deps.now?.() ?? new Date());
+  data.missing = { aired: missing.aired.length, upcoming: missing.upcoming.length, firstMissing: missing.aired[0] ?? null, nextAiring: missing.upcoming[0] ?? null };
+  if (!missing.aired.length) {
+    const next = missing.upcoming[0];
+    findings.push(`Nothing that has aired is missing${next ? `; next monitored episode S${next.season}E${next.episode} airs ${fmtDate(next.airDate)}` : ""}.`);
+    if (!s.seasons.some((x) => x.monitored && x.season > 0)) findings.push("No season is monitored; request the seasons you want.");
+    return done(findings.join(" "));
+  }
+  findings.push(`${missing.aired.length} aired episode(s) missing, starting at S${missing.aired[0]!.season}E${missing.aired[0]!.episode}.`);
+  const q = ((await attempt(deps.sonarr.queue())) ?? []).filter((i) => i.seriesId === s.id).map(({ seriesId: _s, movieId: _m, ...rest }) => rest);
+  data.queue = q;
+  if (q.length) {
+    const warn = q.filter((i) => i.warning);
+    findings.push(`${q.length} in the download queue${warn.length ? `; ${warn.length} with warnings, e.g. ${warn[0]!.warning}` : ""}.`);
+    return done(findings.join(" "));
+  }
+  const h = await attempt(deps.sonarr.history(s.id));
+  data.history = h ?? null;
+  const failed = (h ?? []).filter((e) => e.event === "downloadFailed" || e.event === "importFailed");
+  if (failed.length) findings.push(`${failed.length} recent failure(s), latest: ${failed[0]!.event} ${fmtDate(failed[0]!.date)}${failed[0]!.detail ? ` (${failed[0]!.detail})` : ""}.`);
+  const season = missing.aired[0]!.season;
+  const rel = await attempt(deps.sonarr.releases(s.id, season));
+  data.releases = rel ? { season, ...rel } : null;
+  if (!rel) findings.push("The indexer search did not answer (Sonarr or Prowlarr unreachable / timed out).");
+  else if (!rel.total) findings.push(`The indexers return no releases for season ${season} right now (single-episode releases may still exist; anime often has none until a batch).`);
+  else if (!rel.approved) findings.push(`${rel.total} season ${season} release(s) found but none fits the quality profile. Top reasons: ${rel.topRejections.map((r) => `${r.reason} (${r.count})`).join("; ")}.`);
+  else {
+    findings.push(`${rel.approved} acceptable season ${season} release(s) exist (best: ${rel.best?.quality}, ${rel.best?.seeders ?? "?"} seeders on ${rel.best?.indexer}), but nothing is downloading.`);
+    suggestRetry = true;
+  }
+  return done(findings.join(" "));
 }
 
 async function titleStatus(deps: Deps, tmdbId: number, type: MediaType, details: SeerrDetails): Promise<Outcome> {

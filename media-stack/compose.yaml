@@ -188,7 +188,7 @@ services:
     <<: *common
     container_name: media-mcp
     build: ./media-mcp
-    image: media-mcp:0.1.0
+    image: media-mcp:0.2.0
     user: "${PUID}:${PGID}"
     environment:
       TZ: ${TZ}
@@ -203,6 +203,10 @@ services:
       RADARR_API_KEY: ${RADARR_API_KEY}
       JELLYFIN_URL: http://jellyfin:8096
       JELLYFIN_API_KEY: ${JELLYFIN_API_KEY}
+      LIDARR_URL: http://lidarr:8686
+      LIDARR_API_KEY: ${LIDARR_API_KEY}
+      HOMESTATS_URL: http://homestats:8790
+      HOMESTATS_TOKEN: ${HOMESTATS_TOKEN}
       MCP_PASSPHRASE_HASH: ${MCP_PASSPHRASE_HASH}
       MCP_DAILY_REQUEST_LIMIT: ${MCP_DAILY_REQUEST_LIMIT}
     volumes:

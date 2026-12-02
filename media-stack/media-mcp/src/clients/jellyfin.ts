@@ -24,9 +24,100 @@ export interface LibraryMatch {
   matchedBy?: "tmdb" | "title";
 }
 
+export interface WatchItem {
+  kind: "next" | "resume";
+  show: string | null;
+  title: string;
+  episode: string | null;
+  progressPct: number | null;
+}
+
+export interface WatchTarget {
+  id: string;
+  type: "Movie" | "Series";
+  title: string;
+  year: number | null;
+}
+
+const epCode = (i: any) => `S${String(i.ParentIndexNumber ?? 0).padStart(2, "0")}E${String(i.IndexNumber ?? 0).padStart(2, "0")}`;
+const normTitle = (t: string) => t.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "");
+
 export class JellyfinClient extends JsonClient {
-  constructor(opts: ClientOptions) {
+  private userId: string | null = null;
+
+  /** `user`: Jellyfin user whose watch state the play-state tools use (default: the first administrator). */
+  constructor(opts: ClientOptions, private readonly user?: string) {
     super("Jellyfin", opts, (key) => ({ Authorization: `MediaBrowser Token="${key}"` }));
+  }
+
+  async resolveUser(): Promise<{ id: string; name: string }> {
+    const users = (await this.request<any[]>("GET", "/Users")) ?? [];
+    const u = this.user ? users.find((x) => String(x.Name).toLowerCase() === this.user!.toLowerCase()) : users.find((x) => x.Policy?.IsAdministrator) ?? users[0];
+    if (!u) throw new Error(this.user ? `Jellyfin user "${this.user}" not found` : "Jellyfin has no users");
+    this.userId = String(u.Id);
+    return { id: this.userId, name: clean(u.Name, 60) };
+  }
+
+  private async uid(): Promise<string> {
+    return this.userId ?? (await this.resolveUser()).id;
+  }
+
+  /** In-progress items (resume) and the next unwatched episode of each show being watched. */
+  async upNext(limit: number): Promise<WatchItem[]> {
+    const userId = await this.uid();
+    const [resume, next] = await Promise.all([
+      this.request<{ Items?: any[] }>("GET", "/UserItems/Resume", { userId, Limit: limit, MediaTypes: "Video", Fields: "SeriesName" }),
+      this.request<{ Items?: any[] }>("GET", "/Shows/NextUp", { userId, limit, enableResumable: "false", enableRewatching: "false", fields: "SeriesName" }),
+    ]);
+    const out: WatchItem[] = [];
+    for (const i of resume?.Items ?? []) {
+      out.push({
+        kind: "resume",
+        show: i.SeriesName ? clean(i.SeriesName, 120) : null,
+        title: clean(i.Name, 160),
+        episode: i.Type === "Episode" ? epCode(i) : null,
+        progressPct: typeof i.UserData?.PlayedPercentage === "number" ? Math.round(i.UserData.PlayedPercentage) : null,
+      });
+    }
+    for (const i of next?.Items ?? []) {
+      out.push({ kind: "next", show: clean(i.SeriesName, 120), title: clean(i.Name, 160), episode: epCode(i), progressPct: null });
+    }
+    return out.slice(0, limit * 2);
+  }
+
+  /** Movies/series whose title matches; exact (normalised) title matches first. */
+  async findTitle(query: string): Promise<WatchTarget[]> {
+    const r = await this.request<{ Items?: any[] }>("GET", "/Items", {
+      Recursive: "true",
+      SearchTerm: query,
+      IncludeItemTypes: "Movie,Series",
+      Fields: "ProductionYear",
+      Limit: 10,
+    });
+    const all: WatchTarget[] = (r?.Items ?? []).map((i) => ({ id: String(i.Id), type: i.Type, title: clean(i.Name, 160), year: i.ProductionYear ?? null }));
+    const exact = all.filter((t) => normTitle(t.title) === normTitle(query));
+    return exact.length ? exact : all;
+  }
+
+  /** Episode ids of a series (only episodes that exist in the library), optionally limited to a season / up to an episode. */
+  async episodes(seriesId: string, scope: { season?: number; episode?: number; through?: boolean }): Promise<{ id: string; code: string; played: boolean }[]> {
+    const userId = await this.uid();
+    const r = await this.request<{ Items?: any[] }>("GET", `/Shows/${encodeURIComponent(seriesId)}/Episodes`, { userId, isMissing: "false", enableUserData: "true" });
+    return (r?.Items ?? [])
+      .filter((e) => {
+        const s = Number(e.ParentIndexNumber ?? 0);
+        const n = Number(e.IndexNumber ?? 0);
+        if (scope.season === undefined) return s > 0; // whole series: specials (season 0) excluded
+        if (scope.through && scope.episode !== undefined) return s > 0 && (s < scope.season || (s === scope.season && n <= scope.episode));
+        if (s !== scope.season) return false;
+        return scope.episode === undefined || n === scope.episode;
+      })
+      .map((e) => ({ id: String(e.Id), code: epCode(e), played: !!e.UserData?.Played }));
+  }
+
+  async setPlayed(itemId: string, played: boolean): Promise<void> {
+    const userId = await this.uid();
+    await this.request(played ? "POST" : "DELETE", `/UserPlayedItems/${encodeURIComponent(itemId)}`, { userId });
   }
 
   /** Latest additions: movies, and episodes grouped by show. */
