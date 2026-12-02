@@ -8,7 +8,7 @@ connector and weekly stats email) and an
 
 | path | what's in it |
 | --- | --- |
-| `media-stack/` | media stack (compose project `media`): Jellyfin, Seerr, Sonarr, Radarr, Lidarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr, Recyclarr, Caddy, cloudflared, `media-mcp` (Claude connector), `homestats` (metrics, weekly email, alerts) + `socket-proxy` (read-only Docker API for homestats) |
+| `media-stack/` | media stack (compose project `media`): Jellyfin, Seerr, Sonarr, Radarr, Lidarr, slskd + Soularr (Soulseek for music), Prowlarr, FlareSolverr, qBittorrent, Bazarr, Recyclarr, Caddy, cloudflared, `media-mcp` (Claude connector), `homestats` (metrics, weekly email, alerts) + `socket-proxy` (read-only Docker API for homestats) |
 | `asf/` | ArchiSteamFarm (card idling) |
 
 ## running
@@ -21,7 +21,7 @@ docker compose -f asf/docker-compose.yaml up -d
 ```
 
 The media stack keeps config under `/home/lab/appdata` and media + torrents under `/home/lab/data`
-(one filesystem, so imports are hardlinks). The apps run as UID/GID 1000 (Jellyfin still runs as root because its
+(one filesystem, so imports are hardlinks). Music lives in `media/music/<Artist>/<Album> (<Year>)/`. The apps run as UID/GID 1000 (Jellyfin still runs as root because its
 existing files are root-owned), and the NVIDIA GPU is passed to Jellyfin and homestats through CDI
 (`nvidia-container-toolkit`).
 
@@ -39,7 +39,8 @@ App settings that aren't in compose live in idempotent scripts under `media-stac
 | `configure-qbittorrent.py` | seeding: *arr torrents removed at ratio 2.00 or 30 days (library copies are hardlinks); tag `keep` = never |
 | `configure-bazarr.py` | subtitles: anime gets Japanese + English, everything else English |
 | `configure-jellyfin-refresh.py` | Sonarr/Radarr/Lidarr refresh Jellyfin after every import |
-| `configure-jellyfin-lyrics.py` | lyrics for all music (LrcLib plugin, saved as `.lrc` next to tracks) |
+| `configure-soulseek.py` | Soularr: Lidarr's wanted albums searched on Soulseek, same FLAC/320 rule |
+| `configure-jellyfin-lyrics.py` | lyrics for all music (LrcLib plugin, saved as `.lrc` next to tracks, daily) |
 
 ## access
 
@@ -47,9 +48,9 @@ App settings that aren't in compose live in idempotent scripts under `media-stac
 | --- | --- |
 | Web UIs | `https://{jellyfin,seerr,sonarr,radarr,lidarr,prowlarr,qbit}.home.luchetti.dev`: Caddy on the Tailscale IP, so tailnet devices only |
 | Claude connector | `https://media-mcp.luchetti.dev/mcp` through a Cloudflare tunnel, passphrase OAuth, WAF allowlist |
-| Torrenting | port `TORRENT_PORT` (6881) |
+| Torrenting / Soulseek | `TORRENT_PORT` (6881); `SLSK_PORT` (50300), TCP, forwarded on the router |
 
-The admin UIs also listen on the server's LAN IP (`BIND_ADDR`) for direct access at home.
+The admin UIs also listen on the server's LAN IP (`BIND_ADDR`) for direct access at home; slskd (`:5030`) only there.
 
 ## secrets
 

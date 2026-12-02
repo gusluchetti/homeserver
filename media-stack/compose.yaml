@@ -136,6 +136,52 @@ services:
     ports:
       - ${BIND_ADDR}:8686:8686
 
+  # Soulseek client. Shares the music library (read-only; Soulseek users often block people who share nothing)
+  # and downloads into /data/soulseek, where Lidarr imports from. Driven by soularr below.
+  slskd:
+    <<: *common
+    container_name: slskd
+    image: slskd/slskd:0.26.2
+    user: "${PUID}:${PGID}"
+    healthcheck: { <<: *hc, test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:5030/health"] }
+    environment:
+      TZ: ${TZ}
+      SLSKD_REMOTE_CONFIGURATION: "false"
+      SLSKD_SLSK_USERNAME: ${SLSK_USERNAME}
+      SLSKD_SLSK_PASSWORD: ${SLSK_PASSWORD}
+      SLSKD_SLSK_LISTEN_PORT: ${SLSK_PORT}
+      SLSKD_USERNAME: admin
+      SLSKD_PASSWORD: ${SLSKD_WEB_PASSWORD}
+      SLSKD_API_KEY: ${SLSKD_API_KEY}
+      SLSKD_SHARED_DIR: /music
+      SLSKD_DOWNLOADS_DIR: /data/soulseek/downloads
+      SLSKD_INCOMPLETE_DIR: /data/soulseek/incomplete
+    volumes:
+      - ${APPDATA}/slskd:/app
+      - ${DATA_ROOT}/media/music:/music:ro
+      - ${DATA_ROOT}/soulseek:/data/soulseek
+    ports:
+      - ${BIND_ADDR}:5030:5030
+      - ${SLSK_PORT}:${SLSK_PORT}        # Soulseek peers; forward on the router (TCP) like TORRENT_PORT
+
+  # Every 5 min: takes Lidarr's wanted albums (missing + below cutoff), searches Soulseek through slskd,
+  # downloads the best FLAC (else MP3 320) and tells Lidarr to import. Config: scripts/configure-soulseek.py.
+  soularr:
+    <<: *common
+    container_name: soularr
+    image: mrusse08/soularr:v1.2.3
+    user: "${PUID}:${PGID}"
+    # up = its 5-minute scheduler loop (run.sh) is alive; the image has no pgrep/curl
+    healthcheck: { <<: *hc, test: ["CMD", "python", "-c", "import os,sys; sys.exit(0 if any(b'run.sh' in open(f'/proc/{p}/cmdline','rb').read() for p in os.listdir('/proc') if p.isdigit()) else 1)"] }
+    environment:
+      TZ: ${TZ}
+      SCRIPT_INTERVAL: "300"
+      WEBUI_ENABLED: "false"
+    volumes:
+      - ${APPDATA}/soularr:/data
+      - ${DATA_ROOT}/soulseek/downloads:/downloads
+    depends_on: [slskd, lidarr]
+
   bazarr:
     <<: *common
     container_name: bazarr
