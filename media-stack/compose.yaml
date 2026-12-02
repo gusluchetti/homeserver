@@ -1,4 +1,5 @@
 # media-stack — Jellyfin + *arr + Seerr
+# Every service has a health check (recyclarr and media-mcp ship one in their image).
 # Images pinned. Sonarr/Radarr/Prowlarr/Jellyfin/qBittorrent/Bazarr are pinned to the versions
 # that were running at cutover (config DBs migrate forward only); bump them one at a time.
 # One /data mount for qBittorrent, Sonarr and Radarr so imports are hardlinks.
@@ -12,6 +13,13 @@ x-common: &common
     driver: json-file
     options: { max-size: "10m", max-file: "3" }
 
+# Health checks: Docker marks a container unhealthy after 3 failed probes; homestats reports and alerts on it.
+x-hc: &hc
+  interval: 60s
+  timeout: 10s
+  retries: 3
+  start_period: 120s
+
 x-lsio-env: &lsio-env
   PUID: ${PUID}
   PGID: ${PGID}
@@ -22,6 +30,7 @@ services:
   jellyfin:
     <<: *common
     container_name: jellyfin
+    healthcheck: { <<: *hc, test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8096/health"] }
     image: jellyfin/jellyfin:12.4     # keep until we deliberately upgrade (DB migrations are one-way)
     # Runs as root today because existing config/data files are root-owned; revisit when upgrading.
     environment:
@@ -38,6 +47,7 @@ services:
   seerr:
     <<: *common
     container_name: seerr
+    healthcheck: { <<: *hc, test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5055/api/v1/status').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"] }
     image: ghcr.io/seerr-team/seerr:v3.5.2
     init: true
     environment:
@@ -52,6 +62,8 @@ services:
   qbittorrent:
     <<: *common
     container_name: qbittorrent
+    # WebUI answers 403 without a login, so any HTTP answer counts as up (no -f).
+    healthcheck: { <<: *hc, test: ["CMD", "curl", "-sS", "-o", "/dev/null", "http://localhost:8081/"] }
     image: lscr.io/linuxserver/qbittorrent:5.3.1_v2.1.3-ls491
     environment:
       <<: *lsio-env
@@ -68,6 +80,7 @@ services:
   prowlarr:
     <<: *common
     container_name: prowlarr
+    healthcheck: { <<: *hc, test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:9696/ping"] }
     dns: [1.1.1.1, 1.0.0.1]          # ISP DNS blocks several indexers; use Cloudflare resolver for these
     image: lscr.io/linuxserver/prowlarr:3.1.0.5799-ls170
     environment: *lsio-env
@@ -79,6 +92,7 @@ services:
   flaresolverr:
     <<: *common
     container_name: flaresolverr
+    healthcheck: { <<: *hc, test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8191/health"] }
     dns: [1.1.1.1, 1.0.0.1]          # ISP DNS blocks several indexers; use Cloudflare resolver for these
     image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
     environment:
@@ -88,6 +102,7 @@ services:
   sonarr:
     <<: *common
     container_name: sonarr
+    healthcheck: { <<: *hc, test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8989/ping"] }
     image: lscr.io/linuxserver/sonarr:4.0.20.3014-ls7
     environment: *lsio-env
     volumes:
@@ -99,6 +114,7 @@ services:
   radarr:
     <<: *common
     container_name: radarr
+    healthcheck: { <<: *hc, test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:7878/ping"] }
     image: lscr.io/linuxserver/radarr:7.0.3.10918-ls329
     environment: *lsio-env
     volumes:
@@ -110,6 +126,7 @@ services:
   bazarr:
     <<: *common
     container_name: bazarr
+    healthcheck: { <<: *hc, test: ["CMD", "curl", "-sS", "-o", "/dev/null", "http://localhost:6767/"] }
     image: lscr.io/linuxserver/bazarr:v1.5.0-ls284
     profiles: [subtitles]                # optional: docker compose --profile subtitles up -d
     environment: *lsio-env
@@ -136,6 +153,7 @@ services:
   caddy:
     <<: *common
     container_name: caddy
+    healthcheck: { <<: *hc, test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:2019/config/"] }
     build: ./caddy
     image: media-caddy:2.11.9
     dns: [1.1.1.1, 1.0.0.1]
@@ -185,8 +203,9 @@ services:
   cloudflared:
     <<: *common
     container_name: cloudflared
+    healthcheck: { <<: *hc, test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"] }
     image: cloudflare/cloudflared:2026.11.2
-    command: tunnel --no-autoupdate run
+    command: tunnel --no-autoupdate --metrics 127.0.0.1:20241 run   # metrics/ready endpoint for the health check (container-local)
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
     dns: [1.1.1.1, 1.0.0.1]
