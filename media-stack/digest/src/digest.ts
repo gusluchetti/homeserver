@@ -144,8 +144,8 @@ function renderItem(it: Item, html: string[], text: string[]): void {
   if (it.commentsUrl) text.push(`  comments: ${it.commentsUrl}`);
   const meta = [it.source ? esc(it.source) : "", it.commentsUrl ? link(it.commentsUrl, "comments") : ""].filter(Boolean).join(" · ");
   html.push(
-    `<div style="padding:7px 0;border-bottom:1px solid ${C.rule}">${it.url ? link(it.url, it.title) : esc(it.title)}` +
-      (meta ? `<div style="font-size:11px;color:${C.muted};margin-top:2px">${meta}</div>` : "") +
+    `<div style="padding:5px 0;border-bottom:1px solid ${C.rule}">${it.url ? link(it.url, it.title) : esc(it.title)}` +
+      (meta ? `<div style="font-size:11px;color:${C.muted};margin-top:1px">${meta}</div>` : "") +
       `</div>`,
   );
 }
@@ -153,11 +153,10 @@ function renderItem(it: Item, html: string[], text: string[]): void {
 function renderComic(it: Item, html: string[], text: string[]): void {
   text.push(`- ${it.title}${it.url ? `  ${it.url}` : ""}`);
   if (it.image) text.push(`  ${it.image.src}${it.image.caption ? `\n  ${it.image.caption}` : ""}`);
-  html.push(`<div style="padding:10px 0 14px;text-align:center;border-bottom:1px solid ${C.rule}">`);
+  html.push(`<div style="padding:8px 0 10px;text-align:center;border-bottom:1px solid ${C.rule}">`);
   html.push(`<div style="margin-bottom:8px">${it.url ? link(it.url, it.title) : esc(it.title)}</div>`);
   if (it.image) {
-    // xkcd is black on white: a white backing keeps it readable on the dark card.
-    html.push(`<img src="${esc(it.image.src)}" alt="${esc(it.image.caption || it.title)}" style="max-width:100%;height:auto;border:0;background:#fff;padding:6px">`);
+    html.push(`<img src="${esc(it.image.src)}" alt="${esc(it.image.caption || it.title)}" style="max-width:100%;height:auto;border:0">`);
     if (it.image.caption) html.push(`<div style="font-size:12px;font-style:italic;color:${C.muted};margin:8px 12px 0">${esc(it.image.caption)}</div>`);
   }
   html.push(`</div>`);
@@ -177,10 +176,10 @@ export function render(d: Digest, cfg: Config, nowSec: number): { subject: strin
     for (const it of s.items) (it.image ? renderComic : renderItem)(it, html, text);
     if (s.more) {
       text.push(`  +${s.more} more: ${s.moreUrl}`);
-      html.push(`<div style="font-size:11px;margin-top:4px;text-align:right">${link(s.moreUrl, `+${s.more} more`)}</div>`);
+      html.push(`<div style="font-size:11px;margin-top:3px;text-align:right">${link(s.moreUrl, `+${s.more} more`)}</div>`);
     }
     text.push("");
   }
-  html.push(`<div style="font-size:11px;text-align:center;margin-top:22px">${link(cfg.miniflux.publicUrl, "miniflux")}</div>`, close());
+  html.push(`<div style="font-size:11px;text-align:center;margin-top:16px">${link(cfg.miniflux.publicUrl, "miniflux")}</div>`, close());
   return { subject, text: text.join("\n"), html: html.join("\n") };
 }

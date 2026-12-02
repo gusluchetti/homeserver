@@ -66,15 +66,15 @@ export function renderText(r: Report): string {
 }
 
 // ---- HTML email ---------------------------------------------------------------------------------
-// Same look as the digest (src/email.ts): dark, monospace, blue underlined links. Phone first: stat boxes
-// wrap, tables have at most 4 columns.
+// Same look as the digest (src/email.ts): light, monospace, blue underlined links. Phone first: stat boxes
+// wrap (3 per row on a phone), tables have at most 4 columns.
 
 const SERVICES_SHOWN = 8;
 
 function stat(label: string, value: string, sub: string, color: string = C.ink): string {
-  return `<div style="display:inline-block;vertical-align:top;width:100px;margin:0 6px 8px 0;padding:8px 10px;border:1px solid ${C.rule}">
+  return `<div style="display:inline-block;vertical-align:top;width:94px;margin:0 4px 6px 0;padding:5px 7px;border:1px solid ${C.rule}">
 <div style="font-size:11px;color:${C.muted}">${esc(label)}</div>
-<div style="font-size:17px;font-weight:bold;color:${color};white-space:nowrap">${esc(value)}</div>
+<div style="font-size:15px;font-weight:bold;color:${color};white-space:nowrap">${esc(value)}</div>
 <div style="font-size:11px;color:${C.muted}">${esc(sub) || "&nbsp;"}</div></div>`;
 }
 
@@ -85,9 +85,9 @@ function table(head: string[], rows: string[][], alignRightFrom = 1): string {
     const [main, sub] = c.split("\n");
     return esc(main) + (sub ? `<div style="font-size:11px;color:${C.muted}">${esc(sub)}</div>` : "");
   };
-  const th = head.map((h, i) => `<th style="text-align:${align(i)};font-weight:normal;color:${C.muted};font-size:11px;padding:4px 4px">${esc(h)}</th>`).join("");
+  const th = head.map((h, i) => `<th style="text-align:${align(i)};font-weight:normal;color:${C.muted};font-size:11px;padding:3px 3px">${esc(h)}</th>`).join("");
   const tr = rows
-    .map((r) => `<tr>${r.map((c, i) => `<td style="text-align:${align(i)};padding:5px 4px;border-top:1px solid ${C.rule};vertical-align:top${i >= alignRightFrom ? ";white-space:nowrap" : ""}">${cell(c)}</td>`).join("")}</tr>`)
+    .map((r) => `<tr>${r.map((c, i) => `<td style="text-align:${align(i)};padding:4px 3px;border-top:1px solid ${C.rule};vertical-align:top${i >= alignRightFrom ? ";white-space:nowrap" : ""}">${cell(c)}</td>`).join("")}</tr>`)
     .join("");
   return `<table role="presentation" style="width:100%;border-collapse:collapse;font:12px/1.45 ${MONO};color:${C.ink}"><tr>${th}</tr>${tr}</table>`;
 }
@@ -102,12 +102,12 @@ export function renderHtml(r: Report): string {
   const p = r.previous;
   const up = r.host.uptimePct;
   const upColor = up === null ? C.ink : up >= 99.5 ? C.good : up >= 95 ? C.warn : C.bad;
-  const para = (body: string) => `<div style="margin:6px 0">${body}</div>`;
+  const para = (body: string) => `<div style="margin:4px 0">${body}</div>`;
   const sub = [r.range.partial ? "partial" : "", r.range.coveredFrom ? `data from ${r.range.coveredFrom}` : ""].filter(Boolean).join(" · ");
   const parts: string[] = [open(`home server · ${r.range.label}`, sub || " ")];
 
   parts.push(
-    `<div style="margin-top:14px">` +
+    `<div style="margin-top:10px">` +
       stat("uptime", v(up, "%"), deltaShort(up, p?.uptimePct, "pt") || `${r.host.reboots} reboots`, upColor) +
       stat("cpu", v(r.host.cpu.avg, "%"), `peak ${v(r.host.cpu.max, "%")}`) +
       stat("gpu", v(r.host.gpu.avg, "%"), `peak ${v(r.host.gpu.max, "%")}`) +
