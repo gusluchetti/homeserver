@@ -65,5 +65,4 @@ to `asf/config/` and see the
 [ASF configuration guide](https://github.com/JustArchiNET/ArchiSteamFarm/wiki/Configuration).
 
 ## todos
-- [ ] NAS-like control for files
 - [ ] game streaming from office to living room (wired steam remote play should work?)
