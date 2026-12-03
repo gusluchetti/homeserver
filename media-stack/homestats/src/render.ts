@@ -62,11 +62,18 @@ export function renderText(r: Report): string {
   if (r.library.shows.length) L.push(`  Shows: ${r.library.shows.map((s) => `${s.series} (${s.episodes} ep)`).join(", ")}`);
   if (r.library.albums.length) L.push(`  Albums: ${r.library.albums.join(", ")}`);
   if (r.library.requests.length) L.push(`  Requests: ${r.library.requests.map((q) => `${q.title} [${q.status}]`).join(", ")}`);
+  const f = r.files;
+  if (f?.books || f?.share) {
+    L.push("");
+    L.push("FILES");
+    if (f.books) L.push(`  Books: ${f.books.total} in Kavita, +${f.books.added.length} this period${f.books.added.length ? `: ${f.books.added.join(", ")}` : ""}`);
+    if (f.share) L.push(`  Share: ${f.share.gb} GB (${f.share.folders.map((x) => `${x.name} ${x.gb} GB`).join(", ")})`);
+  }
   return L.join("\n");
 }
 
 // ---- HTML email ---------------------------------------------------------------------------------
-// Same look as the digest (src/email.ts): light, monospace, blue underlined links. Phone first: stat boxes
+// Same look as the digest (src/email.ts): light, monospace, semibold blue links. Phone first: stat boxes
 // wrap (3 per row on a phone), tables have at most 4 columns.
 
 const SERVICES_SHOWN = 8;
@@ -162,6 +169,18 @@ export function renderHtml(r: Report): string {
   list("shows", r.library.shows.map((s) => `${s.series} (${s.episodes})`));
   list("albums", r.library.albums);
   if (r.library.requests.length) parts.push(table(["request", "status"], r.library.requests.map((q) => [`${q.title}\n${q.kind}, ${q.at}`, q.status])));
+
+  const f = r.files;
+  if (f?.books) {
+    parts.push(h2("books"));
+    parts.push(para(`+${f.books.added.length} this period · ${f.books.total} in kavita`));
+    list("added", f.books.added);
+  }
+  if (f?.share) {
+    parts.push(h2("file share"));
+    parts.push(para(`${f.share.gb} GB used`));
+    if (f.share.folders.length) parts.push(table(["folder", "GB"], f.share.folders.slice(0, 8).map((x) => [x.name, String(x.gb)])));
+  }
 
   parts.push(close());
   return parts.join("\n");

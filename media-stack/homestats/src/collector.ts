@@ -5,13 +5,14 @@
 import type { Database } from "bun:sqlite";
 import type { ContainerSample } from "./collect/docker.js";
 import type { DirSize } from "./collect/dirs.js";
+import type { FilesSummary } from "./collect/files.js";
 import type { HostSample } from "./collect/host.js";
 import type { LibraryAdd, Play, SeerrRequest } from "./collect/media.js";
 import { kvGet, kvSet, prune, rollupHour } from "./db.js";
 import type { Mailer } from "./mail.js";
 import { buildReport } from "./report.js";
 import { renderHtml, renderText } from "./render.js";
-import { addDays, fmtDuration, fmtLocal, localToUtc, parseDay, previousWeek } from "./time.js";
+import { addDays, dayRange, fmtDuration, fmtLocal, localToUtc, parseDay, previousWeek } from "./time.js";
 
 export interface Sources {
   host: () => HostSample;
@@ -20,6 +21,8 @@ export interface Sources {
   recentAdds: () => Promise<LibraryAdd[]>;
   requests: (known: Set<number>) => Promise<SeerrRequest[]>;
   dirSizes: () => Promise<DirSize[]>;
+  /** Books added in [start, end) and share usage; read when a report is sent. */
+  files: (start: number, end: number) => Promise<FilesSummary>;
 }
 
 export interface MonitorOptions {
@@ -238,6 +241,12 @@ export class Monitor {
 
   async sendReport(from: string, to: string, now: number, label: string): Promise<void> {
     const r = buildReport(this.db, this.o.timezone, from, to, now);
+    const { start, end } = dayRange(this.o.timezone, from, to);
+    try {
+      r.files = await this.o.sources.files(start, end);
+    } catch (e) {
+      this.log(`files summary failed: ${e instanceof Error ? e.message : "unknown"}`);
+    }
     await this.o.mail({ subject: `[homeserver] ${label} report ${r.range.label}`, text: renderText(r), html: renderHtml(r) });
     this.log(`report sent: ${from}..${to}`);
   }

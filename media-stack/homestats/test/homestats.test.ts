@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { DockerCollector, isUp, parseHealth, type ContainerSample } from "../src/collect/docker.js";
 import { cpuPercent, parseMeminfo, parseNvidiaSmi, parseProcStat, type HostSample } from "../src/collect/host.js";
 import { parseSessions, type Play } from "../src/collect/media.js";
+import { books, shareUsage } from "../src/collect/files.js";
 import { Monitor, type Sources } from "../src/collector.js";
 import { openDb } from "../src/db.js";
 import type { Mail } from "../src/mail.js";
@@ -118,6 +119,7 @@ function harness() {
     ],
     requests: async () => [{ id: 1, ts: Date.parse("2026-12-01T19:00:00Z") / 1000, kind: "movie", title: "Perfect Days", status: "completed", requestedBy: "temakii" }],
     dirSizes: async () => [{ name: "tv", bytes: 100e9, files: 10 }],
+    files: async () => ({ books: { total: 3, added: ["Dune"] }, share: { gb: 12.5, folders: [{ name: "data", gb: 12 }, { name: "appdata", gb: 0.5 }] } }),
   };
   const m = new Monitor({ db, sources, mail: async (x) => void sent.push(x), timezone: TZ, downMinutes: 10, diskFreePct: 10, weekly: { weekday: 1, hour: 8 }, log: () => {} });
   return { db, sent, state, m };
@@ -240,5 +242,43 @@ describe("api", () => {
     expect(rep.text).toContain("Home server report");
     const disk = await h(new Request("http://x/api/disk", auth)).json();
     expect(disk.folders[0]).toMatchObject({ name: "tv", gb: 100 });
+  });
+});
+
+describe("files", () => {
+  test("books added in range and share usage per folder", async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, linkSync, rmSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const root = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "homestats-"));
+    try {
+      mkdirSync(join(root, "data/media/books/Herbert"), { recursive: true });
+      mkdirSync(join(root, "data/torrents"), { recursive: true });
+      mkdirSync(join(root, "docs"));
+      writeFileSync(join(root, "data/media/books/Herbert/Dune.epub"), "x".repeat(10000));
+      writeFileSync(join(root, "data/media/books/cover.jpg"), "x");
+      linkSync(join(root, "data/media/books/Herbert/Dune.epub"), join(root, "data/torrents/Dune.epub"));
+      writeFileSync(join(root, "docs/a.txt"), "x".repeat(20000));
+      writeFileSync(join(root, "loose.txt"), "x");
+      const now = Date.now() / 1000;
+      const b = await books(join(root, "data/media/books"), now - 60, now + 60);
+      expect(b).toEqual({ total: 1, added: ["Dune"] });
+      expect((await books(join(root, "data/media/books"), now - 120, now - 60))?.added).toEqual([]);
+      expect(await books(join(root, "nope"), 0, now)).toBeNull();
+      const s = await shareUsage(root);
+      expect(s?.folders.map((f) => f.name).sort()).toEqual(["(files)", "data", "docs"]);
+      const blocks = (await import("node:fs")).statSync(join(root, "data/media/books/Herbert/Dune.epub")).blocks * 512;
+      const cover = (await import("node:fs")).statSync(join(root, "data/media/books/cover.jpg")).blocks * 512;
+      expect(s?.folders.find((f) => f.name === "data")?.gb).toBe(Math.round((blocks + cover) / 1e8) / 10);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("weekly email includes books and share", async () => {
+    const { m, sent } = harness();
+    await m.sendReport("2026-12-01", "2026-12-01", T0 + 120, "Test");
+    expect(sent[0]?.text).toContain("Books: 3 in Kavita, +1 this period: Dune");
+    expect(sent[0]?.text).toContain("Share: 12.5 GB (data 12 GB, appdata 0.5 GB)");
+    expect(sent[0]?.html).toContain("file share");
   });
 });

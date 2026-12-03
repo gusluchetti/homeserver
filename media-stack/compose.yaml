@@ -296,7 +296,7 @@ services:
     <<: *common
     container_name: homestats
     build: ./homestats
-    image: homestats:0.1.4
+    image: homestats:0.1.5
     user: "${PUID}:${PGID}"
     networks: [media, dockerapi]
     dns: [1.1.1.1, 1.0.0.1]
@@ -322,6 +322,7 @@ services:
     volumes:
       - ${APPDATA}/homestats:/state     # SQLite: samples, rollups, events
       - ${DATA_ROOT}:/data:ro           # disk usage + folder sizes
+      - ${SHARE_ROOT}:/share:ro         # file share usage for the weekly report
     depends_on: [socket-proxy]
     read_only: true
     tmpfs: [/tmp]

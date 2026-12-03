@@ -16,6 +16,7 @@ export const DIRS: [name: string, rel: string][] = [
   ["movies", "media/movies"],
   ["tv", "media/tv"],
   ["music", "media/music"],
+  ["books", "media/books"],
   ["torrents", "torrents"],
 ];
 

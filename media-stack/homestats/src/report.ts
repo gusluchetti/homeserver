@@ -1,5 +1,6 @@
 /** Builds a report for a range of local days from the rollups, events, plays and library tables. */
 import type { Database } from "bun:sqlite";
+import type { FilesSummary } from "./collect/files.js";
 import { kvGet } from "./db.js";
 import { addDays, dayRange, fmtLocal, parseDay } from "./time.js";
 
@@ -46,6 +47,8 @@ export interface Report {
     downloadedGb: number;
     streamedGb: number;
   };
+  /** Books and file share; filled in by the caller that sends the report, not by buildReport. */
+  files?: FilesSummary;
   previous: { uptimePct: number | null; cpuAvg: number | null; watchHours: number; downloadedGb: number; added: number } | null;
 }
 

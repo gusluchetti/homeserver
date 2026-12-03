@@ -11,9 +11,10 @@ import { parseArgs } from "node:util";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db.js";
 import { resendMailer } from "./mail.js";
+import { liveSources } from "./sources.js";
 import { buildReport } from "./report.js";
 import { renderHtml, renderText } from "./render.js";
-import { dayKey, nowSec, previousWeek } from "./time.js";
+import { dayKey, dayRange, nowSec, previousWeek } from "./time.js";
 
 const { values } = parseArgs({
   options: {
@@ -43,6 +44,8 @@ let from = values.date ?? values.from ?? dayKey(config.timezone, now);
 let to = values.date ?? values.to ?? from;
 if (values["last-week"]) ({ from, to } = previousWeek(config.timezone, now));
 const report = buildReport(db, config.timezone, from, to, now);
+const range = dayRange(config.timezone, from, to);
+report.files = await liveSources(config).files(range.start, range.end);
 console.log(values.json ? JSON.stringify(report, null, 2) : values.html ? renderHtml(report) : renderText(report));
 if (values.send) {
   await mail({ subject: `[homeserver] Report ${report.range.label}`, text: renderText(report), html: renderHtml(report) });

@@ -8,6 +8,8 @@ export interface Config {
   dockerUrl: string;
   composeProject: string;
   dataDir: string;
+  /** The file share, mounted read-only; missing means no share section in the report. */
+  shareDir: string;
   jellyfin: { url: string; apiKey: string };
   seerr: { url: string; apiKey: string };
   mail: { apiKey: string; from: string; to: string };
@@ -37,6 +39,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     dockerUrl: env.DOCKER_URL ?? "http://socket-proxy:2375",
     composeProject: env.COMPOSE_PROJECT ?? "media",
     dataDir: env.DATA_DIR ?? "/data",
+    shareDir: env.SHARE_DIR ?? "/share",
     jellyfin: { url: get("JELLYFIN_URL"), apiKey: get("JELLYFIN_API_KEY") },
     seerr: { url: get("SEERR_URL"), apiKey: get("SEERR_API_KEY") },
     mail: { apiKey: get("RESEND_API_KEY"), from: get("REPORT_FROM"), to: get("REPORT_TO") },
