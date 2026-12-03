@@ -21,6 +21,7 @@ PC gaming       | Eurogamer          | https://www.eurogamer.net/feed | block:En
 PC gaming       | GamingOnLinux      | https://www.gamingonlinux.com/article_rss.php | block:EntryTitle=(?i)(\bdeals\b|great deal|\bbundle\b|\bsale\b|% off|discount|black friday|\bwordle\b|\bguide\b|\bhow to\b)
 
 Tracker signups | Opentrackers       | https://opentrackers.org/feed/ | keep:EntryTitle=(?i)(open|signup|sign-up|invite|registration)
+Tracker signups | TrackerSignup      | https://trackersignup.org/rss.xml
 
 Brazil          | Agência Brasil     | https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml
 Brazil          | Poder360           | https://www.poder360.com.br/feed/
