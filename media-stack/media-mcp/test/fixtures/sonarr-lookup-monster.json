@@ -1,0 +1,6 @@
+[
+  { "title": "Monster", "year": 2004, "tvdbId": 81144, "tmdbId": 30981, "id": 49, "genres": ["Anime", "Drama", "Mystery"], "originalLanguage": { "name": "Japanese" }, "overview": "Dr. Kenzo Tenma saves a boy's life.", "seasons": [{ "seasonNumber": 0, "monitored": false }, { "seasonNumber": 1, "monitored": true }] },
+  { "title": "Monster High", "year": 2010, "tvdbId": 200001, "tmdbId": 41974, "genres": ["Animation", "Comedy"], "originalLanguage": { "name": "English" }, "overview": "Ghouls at school.", "seasons": [{ "seasonNumber": 1 }] },
+  { "title": "Monster (2016)", "year": 2016, "tvdbId": 200002, "tmdbId": 65806, "genres": ["Drama"], "originalLanguage": { "name": "Korean" }, "overview": "A revenge drama.", "seasons": [{ "seasonNumber": 1 }] },
+  { "title": "Monster Stage Play", "year": 2019, "tvdbId": 200003, "tmdbId": 0, "genres": ["Musical"], "seasons": [{ "seasonNumber": 1 }] }
+]

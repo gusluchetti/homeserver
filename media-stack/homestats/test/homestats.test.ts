@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DockerCollector, isUp, parseHealth, type ContainerSample } from "../src/collect/docker.js";
 import { cpuPercent, parseMeminfo, parseNvidiaSmi, parseProcStat, type HostSample } from "../src/collect/host.js";
-import { parseSessions, type Play } from "../src/collect/media.js";
+import { MediaCollector, parseSessions, type Play } from "../src/collect/media.js";
 import { books, shareUsage } from "../src/collect/files.js";
 import { Monitor, type Sources } from "../src/collector.js";
 import { openDb } from "../src/db.js";
@@ -302,5 +302,27 @@ describe("empty range", () => {
     expect(rangeLabel("2026-11-30", "2026-12-06")).toBe("30 Nov – 6 Dec 2026");
     expect(rangeLabel("2026-12-07", "2026-12-13")).toBe("7–13 Dec 2026");
     expect(rangeLabel("2026-12-02", "2026-12-02")).toBe("2 Dec 2026");
+  });
+});
+
+describe("requests from Sonarr/Radarr", () => {
+  test("titles added in the last 30 days, series ids offset, status from files", async () => {
+    const now = Date.parse("2026-12-03T12:00:00Z");
+    const fetchImpl = (async (input: any) => {
+      const u = String(input);
+      const body = u.includes("/api/v3/series")
+        ? [
+            { id: 3, title: "Haikyu!!", added: "2026-12-02T10:00:00Z", statistics: { percentOfEpisodes: 40 } },
+            { id: 4, title: "Old Show", added: "2025-01-01T00:00:00Z", statistics: { percentOfEpisodes: 100 } },
+          ]
+        : [{ id: 3, title: "Song to Song", added: "2026-11-30T10:00:00Z", hasFile: true }];
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as any;
+    const svc = { url: "http://x", apiKey: "k" };
+    const r = await new MediaCollector(svc, svc, svc, fetchImpl).requests(now);
+    expect(r.map((x) => [x.id, x.kind, x.title, x.status])).toEqual([
+      [1_000_000_003, "tv", "Haikyu!!", "requested"],
+      [3, "movie", "Song to Song", "completed"],
+    ]);
   });
 });

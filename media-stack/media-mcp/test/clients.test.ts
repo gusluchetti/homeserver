@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { RadarrClient, SonarrClient } from "../src/clients/arr.js";
 import { HttpError } from "../src/clients/http.js";
 import { JellyfinClient } from "../src/clients/jellyfin.js";
-import { availability, SeerrClient } from "../src/clients/seerr.js";
+import { Catalog } from "../src/clients/catalog.js";
 import { clean } from "../src/sanitize.js";
 import { fx, mockFetch } from "./helpers.js";
 
@@ -17,54 +17,40 @@ describe("sanitize", () => {
   });
 });
 
-describe("Seerr", () => {
-  const f = mockFetch({
-    "GET /api/v1/search": fx("seerr-search-monster"),
-    "GET /api/v1/tv/30981": fx("seerr-tv-monster"),
-    "GET /api/v1/movie/261392": fx("seerr-movie"),
-    "POST /api/v1/request": { id: 7, status: 2 },
+describe("Catalog (Sonarr + Radarr lookup)", () => {
+  const sf = mockFetch({
+    "GET /api/v3/series/lookup": (u: URL) => (u.searchParams.get("term") === "tmdb:30981" ? [fx<any[]>("sonarr-lookup-monster")[0]] : fx("sonarr-lookup-monster")),
+    "GET /api/v3/series": [],
   });
-  const seerr = new SeerrClient(opts(f));
+  const rf = mockFetch({ "GET /api/v3/movie/lookup": fx("radarr-lookup-monster"), "GET /api/v3/movie": [], "GET /api/v3/movie/lookup/tmdb": new Response("", { status: 404 }) });
+  const catalog = new Catalog(new SonarrClient(opts(sf)), new RadarrClient(opts(rf)));
 
-  test("search returns at most 8 compact candidates with anime flag and status", async () => {
-    const r = await seerr.search("Monster");
+  test("search returns compact candidates with the anime flag", async () => {
+    const r = await catalog.search("Monster");
     expect(r.length).toBeLessThanOrEqual(8);
-    const m = r.find((c) => c.tmdbId === 30981)!;
-    expect(m).toMatchObject({ type: "tv", title: "Monster", year: 2004, anime: true, status: "partially_available" });
-    expect(m.overview.length).toBeLessThanOrEqual(200);
-    expect(r.find((c) => c.tmdbId === 41974)!.anime).toBe(false); // Monster High: animation but English
-    expect(r.every((c) => c.type === "movie" || c.type === "tv")).toBe(true);
+    expect(r.find((c) => c.tmdbId === 30981)).toMatchObject({ type: "tv", title: "Monster", year: 2004, anime: true, tracked: true, seasons: [1] });
+    expect(r.find((c) => c.tmdbId === 41974)!.anime).toBe(false); // Monster High: animation but not tagged Anime
+    expect(r.some((c) => c.tmdbId === 0)).toBe(false);
   });
 
-  test("search sends the API key as a header, never in the URL", async () => {
-    await seerr.search("Monster");
-    const c = f.calls.at(-1)!;
+  test("lookups send the API key as a header, never in the URL", async () => {
+    await catalog.search("Monster");
+    const c = sf.calls.at(-1)!;
     expect(c.headers["X-Api-Key"]).toBe(KEY);
     expect(JSON.stringify(c.query)).not.toContain(KEY);
   });
 
   test("type filter", async () => {
-    const r = await seerr.search("Monster", "movie");
+    const r = await catalog.search("Monster", "movie");
     expect(r.length).toBeGreaterThan(0);
     expect(r.every((c) => c.type === "movie")).toBe(true);
   });
 
-  test("details exposes seasons and media info; unknown ids give null", async () => {
-    const d = (await seerr.details("tv", 30981))!;
-    expect(d.seasons.map((s) => s.seasonNumber)).toContain(1);
-    expect(d.mediaInfo?.status).toBe(4);
-    expect(await seerr.details("tv", 999)).toBeNull();
-  });
-
-  test("createRequest posts seasons only for tv", async () => {
-    await seerr.createRequest("tv", 30981, [1]);
-    expect(f.calls.at(-1)!.body).toEqual({ mediaType: "tv", mediaId: 30981, seasons: [1] });
-    await seerr.createRequest("movie", 261392);
-    expect(f.calls.at(-1)!.body).toEqual({ mediaType: "movie", mediaId: 261392 });
-  });
-
-  test("availability mapping", () => {
-    expect([1, 2, 3, 4, 5, undefined].map(availability)).toEqual(["not_requested", "requested", "requested", "partially_available", "available", "not_requested"]);
+  test("details by TMDB id; unknown ids give null", async () => {
+    const d = (await catalog.details("tv", 30981))!;
+    expect(d.seasons.map((s) => s.seasonNumber)).toEqual([0, 1]);
+    expect(await catalog.details("tv", 999)).toBeNull();
+    expect(await catalog.details("movie", 999)).toBeNull();
   });
 });
 
@@ -165,14 +151,14 @@ describe("Jellyfin", () => {
 
 describe("errors", () => {
   test("HTTP errors and network failures become HttpError without leaking secrets", async () => {
-    const bad = new SeerrClient(opts(mockFetch({ "GET /api/v1/search": new Response("boom " + KEY, { status: 500 }) })));
-    const e1 = await bad.search("x").catch((e) => e);
+    const bad = new SonarrClient(opts(mockFetch({ "GET /api/v3/series/lookup": new Response("boom " + KEY, { status: 500 }) })));
+    const e1 = await bad.lookup("x").catch((e) => e);
     expect(e1).toBeInstanceOf(HttpError);
-    expect(e1.message).toBe("Seerr returned HTTP 500");
+    expect(e1.message).toBe("Sonarr returned HTTP 500");
     expect(e1.message).not.toContain(KEY);
 
-    const down = new SeerrClient({ baseUrl: "http://svc:1", apiKey: KEY, fetch: (async () => { throw new Error("ECONNREFUSED " + KEY); }) as any });
-    const e2 = await down.search("x").catch((e) => e);
-    expect(e2.message).toBe("Seerr is unreachable");
+    const down = new SonarrClient({ baseUrl: "http://svc:1", apiKey: KEY, fetch: (async () => { throw new Error("ECONNREFUSED " + KEY); }) as any });
+    const e2 = await down.lookup("x").catch((e: any) => e);
+    expect(e2.message).toBe("Sonarr is unreachable");
   });
 });

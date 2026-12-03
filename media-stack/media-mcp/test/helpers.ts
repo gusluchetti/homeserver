@@ -27,7 +27,7 @@ export function mockFetch(routes: Record<string, Handler | unknown>): FetchLike 
     });
     const h = routes[`${method} ${url.pathname}`];
     if (h === undefined) return new Response("not mocked", { status: 404 });
-    const out = typeof h === "function" ? (h as Handler)(url, init) : h;
+    const out = typeof h === "function" ? await (h as Handler)(url, init) : h;
     return out instanceof Response ? out : new Response(JSON.stringify(out), { status: 200, headers: { "Content-Type": "application/json" } });
   }) as FetchLike & { calls: Call[] };
   f.calls = calls;

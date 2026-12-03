@@ -10,13 +10,13 @@ import { join } from "node:path";
 export function liveSources(c: Config): Sources {
   const host = new HostCollector(c.dataDir);
   const docker = new DockerCollector(c.dockerUrl, c.composeProject);
-  const media = new MediaCollector(c.jellyfin, c.seerr);
+  const media = new MediaCollector(c.jellyfin, c.sonarr, c.radarr);
   return {
     host: () => host.sample(),
     containers: () => docker.sample(),
     plays: () => media.plays(),
     recentAdds: () => media.recentAdds(),
-    requests: (known) => media.requests(known),
+    requests: () => media.requests(),
     dirSizes: () => dirSizes(c.dataDir),
     files: async (start, end) => ({ books: await books(join(c.dataDir, "media/books"), start, end), share: await shareUsage(c.shareDir) }),
   };

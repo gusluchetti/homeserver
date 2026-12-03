@@ -10,7 +10,17 @@ export interface IndexerRelease {
   publishDate: string | null;
 }
 
-/** Read-only Prowlarr search (music categories). Used only to find releases under an artist's former name. */
+export interface TvRelease extends IndexerRelease {
+  guid: string;
+  indexerId: number;
+  leechers: number | null;
+  ageDays: number | null;
+}
+
+/**
+ * Read-only Prowlarr searches. Music: releases under an artist's former name. TV: the quick release search
+ * (one query to every indexer, a few seconds, instead of Sonarr's per-episode anime searches).
+ */
 export class ProwlarrClient extends JsonClient {
   constructor(opts: ClientOptions) {
     super("Prowlarr", opts, (key) => ({ "X-Api-Key": key }));
@@ -27,5 +37,25 @@ export class ProwlarrClient extends JsonClient {
       downloadUrl: x.downloadUrl ?? null,
       publishDate: x.publishDate ?? null,
     }));
+  }
+
+  /** One free-text query in TV + anime categories. Links stay server-side (Prowlarr download links carry its API key). */
+  async searchTv(query: string, timeoutMs = 20_000): Promise<TvRelease[]> {
+    const r = (await this.request<any[]>("GET", "/api/v1/search?categories=5000&categories=5070", { query, type: "search", limit: 100 }, undefined, timeoutMs)) ?? [];
+    return r
+      .filter((x) => x?.protocol === "torrent" && (x.magnetUrl || x.downloadUrl))
+      .map((x) => ({
+        guid: String(x.guid ?? x.infoUrl ?? x.title),
+        indexerId: Number(x.indexerId ?? 0),
+        title: String(x.title ?? ""),
+        seeders: Number(x.seeders ?? 0),
+        leechers: x.leechers ?? null,
+        size: Number(x.size ?? 0),
+        indexer: String(x.indexer ?? ""),
+        magnetUrl: x.magnetUrl ?? null,
+        downloadUrl: x.downloadUrl ?? null,
+        publishDate: x.publishDate ?? null,
+        ageDays: x.age !== undefined ? Number(x.age) : null,
+      }));
   }
 }

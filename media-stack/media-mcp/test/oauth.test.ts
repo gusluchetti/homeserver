@@ -22,11 +22,14 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(server.address() as any).port}`;
   const hash = await Bun.password.hash(PASS, { algorithm: "argon2id", memoryCost: 1024, timeCost: 1 });
   const svc = { url: "http://x", apiKey: "k" };
-  const config: Config = { port: 0, publicBaseUrl: new URL(base), stateDir: "", timezone: "UTC", seerr: svc, sonarr: svc, radarr: svc, jellyfin: svc, lidarr: svc, prowlarr: svc, homestats: svc, passphraseHash: hash, dailyRequestLimit: 10 };
+  const config: Config = { port: 0, publicBaseUrl: new URL(base), stateDir: "", timezone: "UTC", sonarr: svc, radarr: svc, jellyfin: svc, lidarr: svc, prowlarr: svc, homestats: svc, passphraseHash: hash, dailyRequestLimit: 10 };
   db = openDb(":memory:");
   const provider = new MediaOAuthProvider(db, { mcpResource: new URL("/mcp", base), passphraseHash: hash });
   const f = mockFetch({
-    "GET /api/v1/search": fx("seerr-search-monster"),
+    "GET /api/v3/series/lookup": fx("sonarr-lookup-monster"),
+    "GET /api/v3/movie/lookup": fx("radarr-lookup-monster"),
+    "GET /api/v3/series": [],
+    "GET /api/v3/movie": [],
     "GET /api/v3/queue": { records: [] },
   });
   server.on("request", createApp({ config, db, provider, backends: createBackends(config, f) }));

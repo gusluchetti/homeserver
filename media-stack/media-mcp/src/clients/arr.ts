@@ -1,5 +1,8 @@
 import { clean } from "../sanitize.js";
-import { JsonClient, type ClientOptions } from "./http.js";
+import { HttpError, JsonClient, type ClientOptions } from "./http.js";
+
+/** Interactive searches hit every indexer live; anime season searches can take minutes. */
+export const RELEASE_SEARCH_TIMEOUT_MS = 300_000;
 
 export interface QueueItem {
   source: "sonarr" | "radarr" | "lidarr";
@@ -92,10 +95,154 @@ export function summarizeReleases(list: any[]): ReleaseSummary {
   };
 }
 
+/** One interactive-search result, shaped for a person choosing between releases. */
+export interface ReleaseOption {
+  /** 1-based position in the list shown; grab_release takes this number. */
+  n: number;
+  title: string;
+  quality: string;
+  sizeGb: number;
+  seeders: number | null;
+  leechers: number | null;
+  ageDays: number | null;
+  indexer: string;
+  group: string | null;
+  languages: string[];
+  customFormats: string[];
+  score: number;
+  /** Series only: a full-season pack, or the episode numbers it covers. */
+  fullSeason?: boolean;
+  episodes?: number[];
+  approved: boolean;
+  rejections: string[];
+  /** Other indexers carrying the same release (same name words and size); the listed one is the copy Sonarr/Radarr ranks first. */
+  alsoOn?: string[];
+}
+
+/**
+ * What grab_release needs: a release from Sonarr/Radarr's search cache (guid + indexerId), or, for quick-search
+ * results that came straight from Prowlarr, the links to push to Sonarr (which then checks it against the profile).
+ */
+export interface ReleaseKey {
+  guid: string;
+  indexerId: number;
+  title: string;
+  approved: boolean;
+  push?: PushRelease;
+}
+
+export interface PushRelease {
+  title: string;
+  magnetUrl: string | null;
+  downloadUrl: string | null;
+  publishDate: string | null;
+  size: number;
+  seeders: number | null;
+  indexer: string;
+  seriesId: number;
+}
+
+/** What Sonarr's parser makes of a release name, plus the episodes it maps to for the matched series. */
+export interface ParsedRelease {
+  seriesId: number | null;
+  fullSeason: boolean;
+  /** Seasons and episodes the release covers (empty when Sonarr can't map it). */
+  episodes: { season: number; episode: number }[];
+  quality: string;
+  resolution: number;
+  languages: string[];
+  customFormats: string[];
+  score: number;
+  group: string | null;
+}
+
+/** A quality profile, enough to estimate whether a release fits without Sonarr's full decision. */
+export interface ProfileRules {
+  allowed: Set<string>;
+  minScore: number;
+}
+
+/** Estimated profile verdict for a parsed release; Sonarr makes the real decision when the release is pushed. */
+export function profileFit(p: ParsedRelease, rules: ProfileRules): string[] {
+  const out: string[] = [];
+  if (!rules.allowed.has(p.quality)) out.push(`${p.quality || "Unknown"} is not wanted in profile`);
+  if (p.score < rules.minScore) out.push(`Custom Formats score ${p.score} is below the profile minimum ${rules.minScore}`);
+  return out;
+}
+
+const isApproved = (r: any): boolean => !!r.approved || (!r.rejected && !(r.rejections ?? []).length);
+
+/** Interactive-search results in Sonarr/Radarr's own ranking (the order their API returns), accepted ones first. */
+export function releaseOptions(list: any[], opts: { includeRejected?: boolean; limit?: number } = {}): { options: ReleaseOption[]; keys: ReleaseKey[] } {
+  // The same release often comes from several indexers, with the words of its name in another order.
+  // Same release = same name words (any order, any separators, ignoring "mkv") and sizes within 1.5%.
+  const words = (r: any) => (String(r.title ?? "").toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w !== "mkv").sort().join(" ");
+  const size = (r: any) => Number(r.size) || 0;
+  const rows: any[][] = [];
+  // The stable sort keeps Sonarr/Radarr's own order within accepted and within rejected.
+  for (const r of list.filter((r) => opts.includeRejected || isApproved(r)).sort((a, b) => Number(isApproved(b)) - Number(isApproved(a)))) {
+    const g = rows.find(([x]) => words(x) === words(r) && Math.abs(size(x) - size(r)) <= 0.015 * Math.max(size(x), size(r)));
+    if (g) g.push(r);
+    else rows.push([r]);
+  }
+  rows.splice(opts.limit ?? 10);
+  const options = rows.map(([r, ...copies], i): ReleaseOption => ({
+    n: i + 1,
+    title: clean(r.title, 160),
+    quality: clean(r.quality?.quality?.name, 30),
+    sizeGb: Math.round((Number(r.size) || 0) / 1e8) / 10,
+    seeders: r.seeders ?? null,
+    leechers: r.leechers ?? null,
+    ageDays: r.age !== undefined ? Number(r.age) : r.ageHours !== undefined ? Math.round(Number(r.ageHours) / 24) : null,
+    indexer: clean(r.indexer, 40),
+    group: r.releaseGroup ? clean(r.releaseGroup, 40) : null,
+    languages: (r.languages ?? []).map((l: any) => clean(l?.name, 30)).filter(Boolean),
+    customFormats: (r.customFormats ?? []).map((c: any) => clean(c?.name, 40)).filter(Boolean),
+    score: Number(r.customFormatScore ?? 0),
+    ...(r.seasonNumber !== undefined || r.fullSeason !== undefined
+      ? { fullSeason: !!r.fullSeason, episodes: r.fullSeason ? [] : ((r.episodeNumbers ?? []) as number[]).map(Number) }
+      : {}),
+    approved: isApproved(r),
+    rejections: (r.rejections ?? []).slice(0, 3).map((x: any) => clean(typeof x === "string" ? x : (x?.message ?? x?.reason ?? ""), 120)),
+    ...(copies.length ? { alsoOn: copies.map((c: any) => `${clean(c.indexer, 40)} (${c.seeders ?? "?"} seeders)`) } : {}),
+  }));
+  const keys = rows.map(([r]) => ({ guid: String(r.guid), indexerId: Number(r.indexerId), title: clean(r.title, 160), approved: isApproved(r), ...(r.push ? { push: r.push as PushRelease } : {}) }));
+  return { options, keys };
+}
+
+/**
+ * Where a new title goes. Anime: the quality profile whose name starts with "[Anime]" (Recyclarr's naming), the
+ * "anime" tag and, for series, the anime series type. Everything else: the "Standard" profile (else the first
+ * non-anime one). Root folder: the first one.
+ */
+export interface AddTarget {
+  qualityProfileId: number;
+  rootFolderPath: string;
+  tags: number[];
+  seriesType?: string;
+  seasonFolder?: boolean;
+  minimumAvailability?: string;
+}
+
+function routeTarget(
+  profiles: { id: number; name: string }[],
+  folders: { path: string }[],
+  tags: { id: number; label: string }[],
+  anime: boolean,
+  extra: Partial<AddTarget>,
+): AddTarget {
+  const isAnime = (p: { name: string }) => p.name.startsWith("[Anime]");
+  const profile = anime ? (profiles.find(isAnime) ?? profiles.find((p) => p.name === "Standard")) : (profiles.find((p) => p.name === "Standard") ?? profiles.find((p) => !isAnime(p)));
+  if (!profile || !folders[0]) throw new HttpError("Sonarr/Radarr", 0, "Sonarr/Radarr has no quality profile or root folder set up");
+  const animeTag = tags.find((t) => t.label === "anime")?.id;
+  return { qualityProfileId: profile.id, rootFolderPath: folders[0].path, tags: anime && animeTag ? [animeTag] : [], ...extra };
+}
+
 export interface SeriesInfo {
   id: number;
   title: string;
   seriesType: string;
+  qualityProfileId?: number;
   monitored: boolean;
   episodeFileCount: number;
   episodeCount: number;
@@ -121,6 +268,7 @@ export class SonarrClient extends JsonClient {
       id: s.id,
       title: clean(s.title, 120),
       seriesType: s.seriesType,
+      qualityProfileId: s.qualityProfileId,
       monitored: !!s.monitored,
       episodeFileCount: have,
       episodeCount: total,
@@ -132,6 +280,55 @@ export class SonarrClient extends JsonClient {
         total: Number(x.statistics?.totalEpisodeCount ?? x.statistics?.episodeCount ?? 0),
         monitored: !!x.monitored,
       })),
+    };
+  }
+
+  /** Run a release name through Sonarr's parser (local, fast): series match, episodes, quality, custom formats. */
+  async parse(title: string): Promise<ParsedRelease> {
+    const r = await this.request<any>("GET", "/api/v3/parse", { title });
+    const info = r?.parsedEpisodeInfo ?? {};
+    const q = info.quality?.quality ?? r?.quality?.quality ?? {};
+    return {
+      seriesId: r?.series?.id ?? null,
+      fullSeason: !!info.fullSeason,
+      episodes: (r?.episodes ?? []).map((e: any) => ({ season: Number(e.seasonNumber), episode: Number(e.episodeNumber) })),
+      quality: clean(q.name, 30),
+      resolution: Number(q.resolution ?? 0),
+      languages: (r?.languages ?? info.languages ?? []).map((l: any) => clean(l?.name, 30)).filter(Boolean),
+      customFormats: (r?.customFormats ?? []).map((c: any) => clean(c?.name, 40)).filter(Boolean),
+      score: Number(r?.customFormatScore ?? 0),
+      group: info.releaseGroup ? clean(info.releaseGroup, 40) : null,
+    };
+  }
+
+  async profileRules(profileId: number): Promise<ProfileRules> {
+    const p = await this.request<any>("GET", `/api/v3/qualityprofile/${profileId}`);
+    const allowed = new Set<string>();
+    for (const item of p?.items ?? []) {
+      if (!item.allowed) continue;
+      if (item.quality?.name) allowed.add(item.quality.name);
+      for (const sub of item.items ?? []) if (sub.quality?.name) allowed.add(sub.quality.name);
+    }
+    return { allowed, minScore: Number(p?.minFormatScore ?? 0) };
+  }
+
+  /** Hand a release found outside Sonarr to it; Sonarr checks it against the profile and grabs it only if it fits. */
+  async push(r: PushRelease): Promise<{ approved: boolean; rejections: string[] }> {
+    const out = await this.request<any>("POST", "/api/v3/release/push", undefined, {
+      title: r.title,
+      magnetUrl: r.magnetUrl,
+      downloadUrl: r.downloadUrl ?? r.magnetUrl,
+      protocol: "torrent",
+      publishDate: r.publishDate ?? new Date().toISOString(),
+      size: r.size,
+      seeders: r.seeders,
+      indexer: r.indexer,
+      seriesId: r.seriesId,
+    });
+    const d = (Array.isArray(out) ? out : [out])[0] ?? {};
+    return {
+      approved: !!d.approved,
+      rejections: (d.rejections ?? []).map((x: any) => clean(typeof x === "string" ? x : (x?.message ?? x?.reason ?? ""), 160)),
     };
   }
 
@@ -159,9 +356,68 @@ export class SonarrClient extends JsonClient {
     return normalizeHistory((await this.request<any[]>("GET", "/api/v3/history/series", { seriesId })) ?? []);
   }
 
-  /** Live indexer search for one season (read-only; nothing is grabbed). Can take up to a minute. */
-  async releases(seriesId: number, seasonNumber: number): Promise<ReleaseSummary> {
-    return summarizeReleases((await this.request<any[]>("GET", "/api/v3/release", { seriesId, seasonNumber }, undefined, 90_000)) ?? []);
+  /** Live indexer search for one season (nothing is grabbed). Sonarr keeps the results cached (by guid) for about 30 minutes so one can be grabbed. */
+  async rawReleases(seriesId: number, seasonNumber: number): Promise<any[]> {
+    return (await this.request<any[]>("GET", "/api/v3/release", { seriesId, seasonNumber }, undefined, RELEASE_SEARCH_TIMEOUT_MS)) ?? [];
+  }
+
+  /** Send one release from the search cache to the download client. */
+  async grab(guid: string, indexerId: number): Promise<void> {
+    await this.request("POST", "/api/v3/release", undefined, { guid, indexerId });
+  }
+
+  /** Sonarr's own search (TVDB through Sonarr's metadata service), in its relevance order. */
+  async lookup(term: string): Promise<any[]> {
+    return (await this.request<any[]>("GET", "/api/v3/series/lookup", { term })) ?? [];
+  }
+
+  /** The series as Sonarr has it (with per-season statistics), else Sonarr's lookup by TMDB id. */
+  async lookupTmdb(tmdbId: number): Promise<any | null> {
+    const have = ((await this.request<any[]>("GET", "/api/v3/series")) ?? []).find((x) => Number(x.tmdbId) === tmdbId);
+    if (have) return have;
+    return ((await this.request<any[]>("GET", "/api/v3/series/lookup", { term: `tmdb:${tmdbId}` })) ?? []).find((x) => Number(x.tmdbId) === tmdbId) ?? null;
+  }
+
+  async addTarget(anime: boolean): Promise<AddTarget> {
+    const [profiles, folders, tags] = await Promise.all([
+      this.request<{ id: number; name: string }[]>("GET", "/api/v3/qualityprofile"),
+      this.request<{ path: string }[]>("GET", "/api/v3/rootfolder"),
+      this.request<{ id: number; label: string }[]>("GET", "/api/v3/tag"),
+    ]);
+    return routeTarget(profiles ?? [], folders ?? [], tags ?? [], anime, { seriesType: anime ? "anime" : "standard", seasonFolder: true });
+  }
+
+  /**
+   * Add a series monitoring only `seasons` (a whole-series request also monitors new seasons), or, when Sonarr
+   * already has it, switch those seasons on. search=false downloads nothing (release picking); search=true searches
+   * those seasons right away.
+   */
+  async add(tmdbId: number, seasons: number[], allSeasons: boolean, target: AddTarget, search: boolean): Promise<{ id: number; title: string; added: boolean } | null> {
+    const existing = await this.seriesByTmdb(tmdbId);
+    if (existing) {
+      const full = await this.request<any>("GET", `/api/v3/series/${existing.id}`);
+      full.monitored = true;
+      for (const x of full.seasons ?? []) if (seasons.includes(Number(x.seasonNumber))) x.monitored = true;
+      await this.request("PUT", `/api/v3/series/${existing.id}`, undefined, full);
+      if (search) for (const n of seasons) await this.request("POST", "/api/v3/command", undefined, { name: "SeasonSearch", seriesId: existing.id, seasonNumber: n });
+      return { id: existing.id, title: existing.title, added: false };
+    }
+    const found = ((await this.request<any[]>("GET", "/api/v3/series/lookup", { term: `tmdb:${tmdbId}` })) ?? []).find((x) => Number(x.tmdbId) === tmdbId);
+    if (!found?.tvdbId) return null; // Sonarr needs a TVDB match
+    const body = {
+      ...found,
+      qualityProfileId: target.qualityProfileId,
+      rootFolderPath: target.rootFolderPath,
+      seriesType: target.seriesType ?? "standard",
+      seasonFolder: target.seasonFolder ?? true,
+      tags: target.tags,
+      monitored: true,
+      monitorNewItems: allSeasons ? "all" : "none",
+      seasons: (found.seasons ?? []).map((x: any) => ({ ...x, monitored: seasons.includes(Number(x.seasonNumber)) })),
+      addOptions: { searchForMissingEpisodes: search, searchForCutoffUnmetEpisodes: false, ignoreEpisodesWithFiles: false, ignoreEpisodesWithoutFiles: false },
+    };
+    const r = await this.request<any>("POST", "/api/v3/series", undefined, body);
+    return { id: Number(r.id), title: clean(r.title, 120), added: true };
   }
 
   /** Trigger a search for all missing monitored episodes of a series. */
@@ -209,9 +465,61 @@ export class RadarrClient extends JsonClient {
     return normalizeHistory((await this.request<any[]>("GET", "/api/v3/history/movie", { movieId })) ?? []);
   }
 
-  /** Live indexer search (read-only; nothing is grabbed). Can take up to a minute. */
-  async releases(movieId: number): Promise<ReleaseSummary> {
-    return summarizeReleases((await this.request<any[]>("GET", "/api/v3/release", { movieId }, undefined, 90_000)) ?? []);
+  /** Live indexer search (nothing is grabbed); Radarr caches the results for about 30 minutes. */
+  async rawReleases(movieId: number): Promise<any[]> {
+    return (await this.request<any[]>("GET", "/api/v3/release", { movieId }, undefined, RELEASE_SEARCH_TIMEOUT_MS)) ?? [];
+  }
+
+  async grab(guid: string, indexerId: number): Promise<void> {
+    await this.request("POST", "/api/v3/release", undefined, { guid, indexerId });
+  }
+
+  /** Radarr's own search (TMDB), in its relevance order. */
+  async lookup(term: string): Promise<any[]> {
+    return (await this.request<any[]>("GET", "/api/v3/movie/lookup", { term })) ?? [];
+  }
+
+  async lookupTmdb(tmdbId: number): Promise<any | null> {
+    const have = (await this.request<any[]>("GET", "/api/v3/movie", { tmdbId }))?.[0];
+    if (have) return have;
+    try {
+      const x = await this.request<any>("GET", "/api/v3/movie/lookup/tmdb", { tmdbId });
+      return x?.tmdbId ? x : null;
+    } catch (e: any) {
+      if (e?.status === 404) return null;
+      throw e;
+    }
+  }
+
+  async addTarget(anime: boolean): Promise<AddTarget> {
+    const [profiles, folders, tags] = await Promise.all([
+      this.request<{ id: number; name: string }[]>("GET", "/api/v3/qualityprofile"),
+      this.request<{ path: string }[]>("GET", "/api/v3/rootfolder"),
+      this.request<{ id: number; label: string }[]>("GET", "/api/v3/tag"),
+    ]);
+    return routeTarget(profiles ?? [], folders ?? [], tags ?? [], anime, { minimumAvailability: "released" });
+  }
+
+  /** Add a movie, monitored; search=false downloads nothing (release picking). A movie Radarr already has is monitored (and searched). */
+  async add(tmdbId: number, target: AddTarget, search: boolean): Promise<{ id: number; title: string; added: boolean } | null> {
+    const existing = (await this.request<any[]>("GET", "/api/v3/movie", { tmdbId }))?.[0];
+    if (existing) {
+      if (!existing.monitored) await this.request("PUT", `/api/v3/movie/${existing.id}`, undefined, { ...existing, monitored: true });
+      if (search) await this.searchMovie(existing.id);
+      return { id: Number(existing.id), title: clean(existing.title, 120), added: false };
+    }
+    const found = await this.lookupTmdb(tmdbId);
+    if (!found) return null;
+    const r = await this.request<any>("POST", "/api/v3/movie", undefined, {
+      ...found,
+      qualityProfileId: target.qualityProfileId,
+      rootFolderPath: target.rootFolderPath,
+      minimumAvailability: target.minimumAvailability ?? "released",
+      tags: target.tags,
+      monitored: true,
+      addOptions: { searchForMovie: search },
+    });
+    return { id: Number(r.id), title: clean(r.title, 120), added: true };
   }
 
   async queue(): Promise<QueueItem[]> {
@@ -223,9 +531,4 @@ export class RadarrClient extends JsonClient {
     await this.request("POST", "/api/v3/command", undefined, { name: "MoviesSearch", movieIds: [movieId] });
   }
 
-  /** Id of the Recyclarr-managed anime quality profile ("[Anime] ..."), or null if there is none. */
-  async animeProfileId(): Promise<number | null> {
-    const list = await this.request<{ id: number; name: string }[]>("GET", "/api/v3/qualityprofile");
-    return list?.find((p) => p.name.startsWith("[Anime]"))?.id ?? null;
-  }
 }

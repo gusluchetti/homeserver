@@ -11,14 +11,15 @@ export interface Config {
   /** The file share, mounted read-only; missing means no share section in the report. */
   shareDir: string;
   jellyfin: { url: string; apiKey: string };
-  seerr: { url: string; apiKey: string };
+  sonarr: { url: string; apiKey: string };
+  radarr: { url: string; apiKey: string };
   mail: { apiKey: string; from: string; to: string };
   /** Weekly report: ISO weekday (1 = Monday) and local hour. */
   weekly: { weekday: number; hour: number };
   alerts: { downMinutes: number; diskFreePct: number };
 }
 
-const REQUIRED = ["HOMESTATS_TOKEN", "JELLYFIN_URL", "JELLYFIN_API_KEY", "SEERR_URL", "SEERR_API_KEY", "RESEND_API_KEY", "REPORT_FROM", "REPORT_TO"] as const;
+const REQUIRED = ["HOMESTATS_TOKEN", "JELLYFIN_URL", "JELLYFIN_API_KEY", "SONARR_URL", "SONARR_API_KEY", "RADARR_URL", "RADARR_API_KEY", "RESEND_API_KEY", "REPORT_FROM", "REPORT_TO"] as const;
 
 const int = (v: string | undefined, def: number, min: number, max: number, name: string): number => {
   const n = Number(v ?? def);
@@ -41,7 +42,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     dataDir: env.DATA_DIR ?? "/data",
     shareDir: env.SHARE_DIR ?? "/share",
     jellyfin: { url: get("JELLYFIN_URL"), apiKey: get("JELLYFIN_API_KEY") },
-    seerr: { url: get("SEERR_URL"), apiKey: get("SEERR_API_KEY") },
+    sonarr: { url: get("SONARR_URL"), apiKey: get("SONARR_API_KEY") },
+    radarr: { url: get("RADARR_URL"), apiKey: get("RADARR_API_KEY") },
     mail: { apiKey: get("RESEND_API_KEY"), from: get("REPORT_FROM"), to: get("REPORT_TO") },
     weekly: { weekday: int(env.REPORT_WEEKDAY, 1, 1, 7, "REPORT_WEEKDAY"), hour: int(env.REPORT_HOUR, 8, 0, 23, "REPORT_HOUR") },
     alerts: {

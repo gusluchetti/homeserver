@@ -10,7 +10,6 @@ export interface Config {
   publicBaseUrl: URL;
   stateDir: string;
   timezone: string;
-  seerr: ServiceConfig;
   sonarr: ServiceConfig;
   radarr: ServiceConfig;
   jellyfin: ServiceConfig;
@@ -25,8 +24,6 @@ export interface Config {
 
 const REQUIRED = [
   "PUBLIC_BASE_URL",
-  "SEERR_URL",
-  "SEERR_API_KEY",
   "SONARR_URL",
   "SONARR_API_KEY",
   "RADARR_URL",
@@ -59,7 +56,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     publicBaseUrl: new URL(publicBaseUrl.origin),
     stateDir: env.STATE_DIR ?? "/state",
     timezone: env.TZ ?? "UTC",
-    seerr: { url: get("SEERR_URL"), apiKey: get("SEERR_API_KEY") },
     sonarr: { url: get("SONARR_URL"), apiKey: get("SONARR_API_KEY") },
     radarr: { url: get("RADARR_URL"), apiKey: get("RADARR_API_KEY") },
     jellyfin: { url: get("JELLYFIN_URL"), apiKey: get("JELLYFIN_API_KEY") },

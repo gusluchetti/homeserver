@@ -1,4 +1,4 @@
-/** Jellyfin playback sessions and library additions; Seerr requests. All titles are untrusted text: cleaned. */
+/** Jellyfin playback sessions and library additions; titles added to Sonarr/Radarr. All titles are untrusted text: cleaned. */
 import { clean, getJson, type FetchLike } from "./http.js";
 
 export interface Play {
@@ -22,7 +22,7 @@ export interface LibraryAdd {
   series: string | null;
 }
 
-export interface SeerrRequest {
+export interface MediaRequest {
   id: number;
   ts: number;
   kind: string;
@@ -53,12 +53,13 @@ export function parseSessions(sessions: any[]): Play[] {
     });
 }
 
-const SEERR_STATUS: Record<number, string> = { 1: "pending", 2: "approved", 3: "declined", 4: "failed", 5: "completed" };
+const SERIES_ID_OFFSET = 1_000_000_000;
 
 export class MediaCollector {
   constructor(
     private readonly jf: { url: string; apiKey: string },
-    private readonly seerr: { url: string; apiKey: string },
+    private readonly sonarr: { url: string; apiKey: string },
+    private readonly radarr: { url: string; apiKey: string },
     private readonly fetchImpl?: FetchLike,
   ) {}
 
@@ -68,9 +69,10 @@ export class MediaCollector {
     return getJson<T>("Jellyfin", u, { fetch: this.fetchImpl, headers: { Authorization: `MediaBrowser Token="${this.jf.apiKey}"` } });
   }
 
-  private sget<T>(path: string): Promise<T> {
-    return getJson<T>("Seerr", this.seerr.url.replace(/\/+$/, "") + path, { fetch: this.fetchImpl, headers: { "X-Api-Key": this.seerr.apiKey } });
+  private aget<T>(svc: { url: string; apiKey: string }, name: string, path: string): Promise<T> {
+    return getJson<T>(name, svc.url.replace(/\/+$/, "") + path, { fetch: this.fetchImpl, headers: { "X-Api-Key": svc.apiKey } });
   }
+
 
   async plays(): Promise<Play[]> {
     return parseSessions(await this.jget<any[]>("/Sessions", { ActiveWithinSeconds: "180" }));
@@ -101,31 +103,26 @@ export class MediaCollector {
       .filter((a) => Number.isFinite(a.ts));
   }
 
-  /** Recent Seerr requests with titles (one detail lookup per request not seen before). */
-  async requests(known: Set<number>, take = 50): Promise<SeerrRequest[]> {
-    const r = await this.sget<{ results?: any[] }>(`/api/v1/request?take=${take}&skip=0&sort=added`);
-    const out: SeerrRequest[] = [];
-    for (const q of r?.results ?? []) {
-      const kind = q?.type === "tv" ? "tv" : "movie";
-      const base = {
-        id: Number(q.id),
-        ts: Math.floor(Date.parse(q.createdAt) / 1000),
-        kind,
-        status: SEERR_STATUS[Number(q.status)] ?? String(q.status),
-        requestedBy: clean(q.requestedBy?.displayName ?? q.requestedBy?.username, 60),
-      };
-      if (!Number.isFinite(base.id) || !Number.isFinite(base.ts)) continue;
-      let title = "";
-      if (!known.has(base.id) && q.media?.tmdbId) {
-        try {
-          const d = await this.sget<any>(`/api/v1/${kind}/${q.media.tmdbId}`);
-          title = clean(d?.title ?? d?.name, 160);
-        } catch {
-          // keep empty: filled on a later pass
-        }
-      }
-      out.push({ ...base, title });
+  /**
+   * Requests = titles added to Sonarr/Radarr in the last 30 days (the MCP and the web UIs both add there).
+   * Ids: movies keep Radarr's id, series are offset so the two never collide.
+   */
+  async requests(now = Date.now()): Promise<MediaRequest[]> {
+    const since = now / 1000 - 30 * 86400;
+    const [series, movies] = await Promise.all([this.aget<any[]>(this.sonarr, "Sonarr", "/api/v3/series"), this.aget<any[]>(this.radarr, "Radarr", "/api/v3/movie")]);
+    const out: MediaRequest[] = [];
+    for (const x of series ?? []) {
+      const ts = Math.floor(Date.parse(x.added) / 1000);
+      if (!(ts >= since)) continue;
+      const done = Number(x.statistics?.percentOfEpisodes ?? 0) >= 100;
+      out.push({ id: SERIES_ID_OFFSET + Number(x.id), ts, kind: "tv", title: clean(x.title, 160), status: done ? "completed" : "requested", requestedBy: "" });
+    }
+    for (const x of movies ?? []) {
+      const ts = Math.floor(Date.parse(x.added) / 1000);
+      if (!(ts >= since)) continue;
+      out.push({ id: Number(x.id), ts, kind: "movie", title: clean(x.title, 160), status: x.hasFile ? "completed" : "requested", requestedBy: "" });
     }
     return out;
   }
+
 }

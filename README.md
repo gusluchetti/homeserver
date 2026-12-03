@@ -1,14 +1,14 @@
 # home server
 
-Docker Compose stacks for my home server. There are two: a media stack built around Jellyfin, the
-*arr apps and Seerr, and an [ArchiSteamFarm](https://github.com/JustArchiNET/ArchiSteamFarm)
+Docker Compose stacks for my home server. There are two: a media stack built around Jellyfin and the
+*arr apps, and an [ArchiSteamFarm](https://github.com/JustArchiNET/ArchiSteamFarm)
 instance for Steam card idling.
 
 ## layout
 
 | path | what's in it |
 | --- | --- |
-| `media-stack/` | Jellyfin, Seerr, Sonarr, Radarr, Lidarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr, Recyclarr, slskd and Soularr for Soulseek, Miniflux for RSS, Kavita for ebooks, Samba for a file share, Caddy, cloudflared, plus three small apps of my own: `media-mcp`, a Claude connector; `homestats`, which collects metrics and sends a weekly email and alerts; and `digest`, a twice-weekly email of headlines from Miniflux |
+| `media-stack/` | Jellyfin, Sonarr, Radarr, Lidarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr, Recyclarr, slskd and Soularr for Soulseek, Miniflux for RSS, Kavita for ebooks, Samba for a file share, Caddy, cloudflared, plus three small apps of my own: `media-mcp`, a Claude connector for finding, requesting and picking releases; `homestats`, which collects metrics and sends a weekly email and alerts; and `digest`, a twice-weekly email of headlines from Miniflux |
 | `asf/` | ArchiSteamFarm |
 
 ## running
@@ -35,7 +35,6 @@ again safely with `python3 -I scripts/<name>.py`. They read keys from `.env` and
 | --- | --- |
 | `configure-anime-tags.py` | tags anime in Sonarr and Radarr automatically; anime stays in the `tv` and `movies` folders |
 | `block-dubs-anime.py` | blocks anime releases that only have a Spanish or Portuguese dub |
-| `configure-seerr.py` | connects Seerr to Sonarr and Radarr and sends anime to the anime profile |
 | `configure-lidarr.py` | Lidarr: FLAC, or MP3 320 when there's no FLAC; albums and EPs; qBittorrent and Prowlarr |
 | `configure-qbittorrent.py` | stops seeding at ratio 2 or after 30 days; torrents tagged `keep` seed forever |
 | `configure-bazarr.py` | subtitles: Japanese and English for anime, English for everything else |
@@ -63,3 +62,12 @@ Two ports are forwarded on the router: `TORRENT_PORT` for qBittorrent and `SLSK_
 Each stack has a `.env.example`. Copy it to `.env` and fill it in. For ASF, copy `asf/config.example/`
 to `asf/config/` and see the
 [ASF configuration guide](https://github.com/JustArchiNET/ArchiSteamFarm/wiki/Configuration).
+
+## todos
+
+- [ ] 4-bay JBOD enclosure for media, set up as a pool that can grow one drive at a time with mixed sizes and light redundancy:
+  - mergerfs pools the data drives into one mount, so each drive keeps a plain filesystem and can be added or pulled anytime
+  - SnapRAID with one parity drive (the biggest one) survives one dead drive; a nightly `snapraid sync` + weekly scrub fits media that mostly gets added, rarely changed
+  - keep hardlinks working: torrents and library must land on the same drive, so use mergerfs `category.create=epmfs` with `/data` as the top folder on each drive
+  - alternative with less tooling: btrfs `raid1` across the drives (mixed sizes, add drives live, but only half the raw space is usable)
+  - enclosure in JBOD mode, not its hardware RAID; check `smartctl` passthrough works over USB and add the drives to the homestats health checks

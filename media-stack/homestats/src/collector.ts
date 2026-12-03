@@ -1,13 +1,13 @@
 /**
  * One tick per minute: store samples, track incidents, send alerts. One slow pass per hour: library additions,
- * Seerr requests, folder sizes, pruning. The weekly report goes out on the first tick after its slot.
+ * titles added to Sonarr/Radarr, folder sizes, pruning. The weekly report goes out on the first tick after its slot.
  */
 import type { Database } from "bun:sqlite";
 import type { ContainerSample } from "./collect/docker.js";
 import type { DirSize } from "./collect/dirs.js";
 import type { FilesSummary } from "./collect/files.js";
 import type { HostSample } from "./collect/host.js";
-import type { LibraryAdd, Play, SeerrRequest } from "./collect/media.js";
+import type { LibraryAdd, MediaRequest, Play } from "./collect/media.js";
 import { kvGet, kvSet, prune, rollupHour } from "./db.js";
 import type { Mailer } from "./mail.js";
 import { buildReport } from "./report.js";
@@ -19,7 +19,7 @@ export interface Sources {
   containers: () => Promise<ContainerSample[]>;
   plays: () => Promise<Play[]>;
   recentAdds: () => Promise<LibraryAdd[]>;
-  requests: (known: Set<number>) => Promise<SeerrRequest[]>;
+  requests: () => Promise<MediaRequest[]>;
   dirSizes: () => Promise<DirSize[]>;
   /** Books added in [start, end) and share usage; read when a report is sent. */
   files: (start: number, end: number) => Promise<FilesSummary>;
@@ -207,8 +207,7 @@ export class Monitor {
       this.log(`library adds: ${e instanceof Error ? e.message : "failed"}`);
     }
     try {
-      const known = new Set((db.query("SELECT id FROM requests WHERE title != ''").all() as { id: number }[]).map((r) => r.id));
-      for (const r of await this.o.sources.requests(known)) {
+      for (const r of await this.o.sources.requests()) {
         db.run(
           `INSERT INTO requests VALUES (?, ?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET status = excluded.status, title = CASE WHEN excluded.title != '' THEN excluded.title ELSE requests.title END`,
