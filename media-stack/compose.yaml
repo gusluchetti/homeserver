@@ -296,7 +296,7 @@ services:
     <<: *common
     container_name: homestats
     build: ./homestats
-    image: homestats:0.1.5
+    image: homestats:0.1.6
     user: "${PUID}:${PGID}"
     networks: [media, dockerapi]
     dns: [1.1.1.1, 1.0.0.1]

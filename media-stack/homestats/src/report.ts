@@ -17,7 +17,8 @@ export interface Incident {
 }
 
 export interface Report {
-  range: { from: string; to: string; label: string; days: number; partial: boolean; coveredFrom: string | null };
+  /** hasData: any samples at all in the range (none before homestats started, or while the server was off). */
+  range: { from: string; to: string; label: string; days: number; partial: boolean; coveredFrom: string | null; hasData: boolean };
   host: {
     uptimePct: number | null;
     downMinutes: number;
@@ -160,8 +161,9 @@ export function buildReport(db: Database, tz: string, from: string, to: string, 
       to,
       label: from === to ? from : `${from} to ${to}`,
       days,
-      partial: end > now || (firstSample !== null && firstSample > start),
-      coveredFrom: firstSample && firstSample > start ? fmtLocal(tz, firstSample) : null,
+      partial: end > now || (firstSample !== null && firstSample > start && firstSample < end),
+      coveredFrom: firstSample && firstSample > start && firstSample < end ? fmtLocal(tz, firstSample) : null,
+      hasData: lastDisk !== null || Number(hh.up ?? 0) > 0,
     },
     host: {
       uptimePct: expectedMin > 0 ? r1((upMin / expectedMin) * 100) : null,

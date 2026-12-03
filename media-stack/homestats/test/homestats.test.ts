@@ -276,9 +276,31 @@ describe("files", () => {
 
   test("weekly email includes books and share", async () => {
     const { m, sent } = harness();
+    await m.tick(T0);
     await m.sendReport("2026-12-01", "2026-12-01", T0 + 120, "Test");
     expect(sent[0]?.text).toContain("Books: 3 in Kavita, +1 this period: Dune");
     expect(sent[0]?.text).toContain("Share: 12.5 GB (data 12 GB, appdata 0.5 GB)");
-    expect(sent[0]?.html).toContain("file share");
+    expect(sent[0]?.html).toContain("files");
+    expect(sent[0]?.html).toContain("data/");
+  });
+});
+
+describe("empty range", () => {
+  test("a week with no samples says so and is not emailed", async () => {
+    const { m, sent, db } = harness();
+    await m.tick(T0);
+    const r = buildReport(db, TZ, "2026-11-23", "2026-11-29", T0 + 60);
+    expect(r.range.hasData).toBe(false);
+    expect(r.range.coveredFrom).toBeNull();
+    expect(renderText(r)).toContain("No data for these days");
+    expect(renderHtml(r)).not.toContain("n/a");
+    await m.sendReport("2026-11-23", "2026-11-29", T0 + 60, "Weekly");
+    expect(sent).toHaveLength(0);
+  });
+  test("range labels", async () => {
+    const { rangeLabel } = await import("../src/render.js");
+    expect(rangeLabel("2026-11-30", "2026-12-06")).toBe("30 Nov – 6 Dec 2026");
+    expect(rangeLabel("2026-12-07", "2026-12-13")).toBe("7–13 Dec 2026");
+    expect(rangeLabel("2026-12-02", "2026-12-02")).toBe("2 Dec 2026");
   });
 });

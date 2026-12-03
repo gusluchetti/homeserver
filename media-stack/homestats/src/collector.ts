@@ -241,6 +241,10 @@ export class Monitor {
 
   async sendReport(from: string, to: string, now: number, label: string): Promise<void> {
     const r = buildReport(this.db, this.o.timezone, from, to, now);
+    if (!r.range.hasData) {
+      this.log(`report skipped, no data: ${from}..${to}`);
+      return;
+    }
     const { start, end } = dayRange(this.o.timezone, from, to);
     try {
       r.files = await this.o.sources.files(start, end);

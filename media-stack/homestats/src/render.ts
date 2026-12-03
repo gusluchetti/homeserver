@@ -34,6 +34,10 @@ export function renderText(r: Report): string {
   const L: string[] = [];
   L.push(`Home server report: ${r.range.label}${r.range.partial ? " (partial)" : ""}`);
   if (r.range.coveredFrom) L.push(`Data starts ${r.range.coveredFrom}.`);
+  if (!r.range.hasData) {
+    L.push("No data for these days: homestats wasn't running yet, or the server was off.");
+    return L.join("\n");
+  }
   L.push("");
   L.push("UPTIME");
   L.push(`  Server: ${v(r.host.uptimePct, "%")}${delta(r.host.uptimePct, p?.uptimePct, " pts")}, offline ${fmtDuration(r.host.downMinutes)}, ${r.host.reboots} reboot(s)${r.host.batteryMinutes ? `, ${fmtDuration(r.host.batteryMinutes)} on battery` : ""}`);
@@ -73,113 +77,154 @@ export function renderText(r: Report): string {
 }
 
 // ---- HTML email ---------------------------------------------------------------------------------
-// Same look as the digest (src/email.ts): light, monospace, semibold blue links. Phone first: stat boxes
-// wrap (3 per row on a phone), tables have at most 4 columns.
+// Same look as the digest (src/email.ts). Phone first: a 2x2 summary grid, then label/value rows.
+// Sections with nothing to say are left out rather than filled with "n/a".
 
-const SERVICES_SHOWN = 8;
+const SERVICES_SHOWN = 6;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-function stat(label: string, value: string, sub: string, color: string = C.ink): string {
-  return `<div style="display:inline-block;vertical-align:top;width:94px;margin:0 4px 6px 0;padding:5px 7px;border:1px solid ${C.rule}">
+/** "30 Nov – 6 Dec 2026", "1–7 Dec 2026" or "2 Dec 2026". */
+export function rangeLabel(from: string, to: string): string {
+  const [fy, fm, fd] = from.split("-").map(Number) as [number, number, number];
+  const [ty, tm, td] = to.split("-").map(Number) as [number, number, number];
+  if (from === to) return `${fd} ${MONTHS[fm - 1]} ${fy}`;
+  if (fy !== ty) return `${fd} ${MONTHS[fm - 1]} ${fy} – ${td} ${MONTHS[tm - 1]} ${ty}`;
+  if (fm !== tm) return `${fd} ${MONTHS[fm - 1]} – ${td} ${MONTHS[tm - 1]} ${ty}`;
+  return `${fd}–${td} ${MONTHS[tm - 1]} ${ty}`;
+}
+
+/** One cell of the summary grid. `value` and `sub` are plain text. */
+function tile(label: string, value: string, sub: string, color: string = C.ink): string {
+  return `<td width="50%" style="width:50%;padding:8px 10px;border:1px solid ${C.rule};vertical-align:top">
 <div style="font-size:11px;color:${C.muted}">${esc(label)}</div>
-<div style="font-size:15px;font-weight:bold;color:${color};white-space:nowrap">${esc(value)}</div>
-<div style="font-size:11px;color:${C.muted}">${esc(sub) || "&nbsp;"}</div></div>`;
+<div style="font-size:18px;line-height:1.3;font-weight:bold;color:${color};white-space:nowrap">${esc(value)}</div>
+<div style="font-size:11px;color:${C.muted}">${esc(sub) || "&nbsp;"}</div></td>`;
 }
 
-/** Columns from alignRightFrom on are right-aligned numbers. A cell's text after "\n" goes on a second, muted line. */
-function table(head: string[], rows: string[][], alignRightFrom = 1): string {
-  const align = (i: number) => (i >= alignRightFrom ? "right" : "left");
-  const cell = (c: string) => {
-    const [main, sub] = c.split("\n");
-    return esc(main) + (sub ? `<div style="font-size:11px;color:${C.muted}">${esc(sub)}</div>` : "");
-  };
-  const th = head.map((h, i) => `<th style="text-align:${align(i)};font-weight:normal;color:${C.muted};font-size:11px;padding:3px 3px">${esc(h)}</th>`).join("");
-  const tr = rows
-    .map((r) => `<tr>${r.map((c, i) => `<td style="text-align:${align(i)};padding:4px 3px;border-top:1px solid ${C.rule};vertical-align:top${i >= alignRightFrom ? ";white-space:nowrap" : ""}">${cell(c)}</td>`).join("")}</tr>`)
+/** Label/value rows; values are plain text, null rows are skipped. A "\n" in a value starts a muted second line. */
+function rows(items: [string, string | null][]): string {
+  const tr = items
+    .filter((x): x is [string, string] => x[1] !== null)
+    .map(([k, val]) => {
+      const [main, sub] = val.split("\n");
+      return `<tr><td style="padding:3px 10px 3px 0;color:${C.muted};vertical-align:top;white-space:nowrap">${esc(k)}</td><td style="padding:3px 0;text-align:right">${esc(main)}${sub ? `<div style="font-size:11px;color:${C.muted}">${esc(sub)}</div>` : ""}</td></tr>`;
+    })
     .join("");
-  return `<table role="presentation" style="width:100%;border-collapse:collapse;font:12px/1.45 ${MONO};color:${C.ink}"><tr>${th}</tr>${tr}</table>`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;font:13px/1.45 ${MONO};color:${C.ink}">${tr}</table>`;
 }
+
+const num = (n: number | null | undefined, unit = ""): string | null => (n === null || n === undefined ? null : `${n}${unit}`);
+const join = (...xs: (string | null)[]): string | null => (xs.some((x) => x !== null) ? xs.filter((x) => x !== null).join(" · ") : null);
 
 const deltaShort = (cur: number | null, prev: number | null | undefined, unit: string): string => {
   if (cur === null || prev === null || prev === undefined) return "";
   const d = Math.round((cur - prev) * 10) / 10;
-  return d === 0 ? "=" : `${d > 0 ? "↑" : "↓"}${Math.abs(d)}${unit}`;
+  return d === 0 ? "same as before" : `${d > 0 ? "↑" : "↓"} ${Math.abs(d)}${unit} vs before`;
 };
 
 export function renderHtml(r: Report): string {
   const p = r.previous;
+  const label = rangeLabel(r.range.from, r.range.to);
+  const subtitle = !r.range.hasData ? "no data" : r.range.coveredFrom ? `data from ${r.range.coveredFrom}` : r.range.partial ? "so far" : "";
+  const parts: string[] = [open(`home server · ${label}`, subtitle || " ")];
+  const para = (body: string) => `<div style="margin:6px 0">${body}</div>`;
+
+  if (!r.range.hasData) {
+    parts.push(para(`<span style="color:${C.muted}">homestats has no samples for these days: it wasn't running yet, or the server was off.</span>`), close());
+    return parts.join("\n");
+  }
+
   const up = r.host.uptimePct;
   const upColor = up === null ? C.ink : up >= 99.5 ? C.good : up >= 95 ? C.warn : C.bad;
-  const para = (body: string) => `<div style="margin:4px 0">${body}</div>`;
-  const sub = [r.range.partial ? "partial" : "", r.range.coveredFrom ? `data from ${r.range.coveredFrom}` : ""].filter(Boolean).join(" · ");
-  const parts: string[] = [open(`home server · ${r.range.label}`, sub || " ")];
-
+  const added = addedCount(r);
+  const diskColor = r.disk.freePct !== null && r.disk.freePct < 15 ? C.bad : C.ink;
   parts.push(
-    `<div style="margin-top:10px">` +
-      stat("uptime", v(up, "%"), deltaShort(up, p?.uptimePct, "pt") || `${r.host.reboots} reboots`, upColor) +
-      stat("cpu", v(r.host.cpu.avg, "%"), `peak ${v(r.host.cpu.max, "%")}`) +
-      stat("gpu", v(r.host.gpu.avg, "%"), `peak ${v(r.host.gpu.max, "%")}`) +
-      stat("watched", `${r.watching.hours} h`, deltaShort(r.watching.hours, p?.watchHours, " h")) +
-      stat("disk free", v(r.disk.freeGb, " GB"), r.disk.weeksUntilFull ? `full ~${r.disk.weeksUntilFull} wk` : v(r.disk.freePct, "%")) +
-      `</div>`,
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;margin-top:12px;font-family:${MONO}">` +
+      `<tr>${tile("uptime", num(up, "%") ?? "–", deltaShort(up, p?.uptimePct, " pt") || (r.host.reboots ? `${r.host.reboots} reboots` : "no reboots"), upColor)}` +
+      `${tile("watched", `${r.watching.hours} h`, deltaShort(r.watching.hours, p?.watchHours, " h"))}</tr>` +
+      `<tr>${tile("added", String(added), deltaShort(added, p?.added, ""))}` +
+      `${tile("disk free", num(r.disk.freeGb, " GB") ?? "–", r.disk.weeksUntilFull ? `full in ~${r.disk.weeksUntilFull} wk` : (num(r.disk.freePct, "%") ?? ""), diskColor)}</tr></table>`,
   );
 
+  // Incidents: one row each, newest last; a clean week says so in one line.
   parts.push(h2("incidents"));
   if (r.incidents.length) {
     parts.push(
-      table(
-        ["what", "time"],
-        r.incidents.map((i) => [`${i.kind === "service_down" ? `${i.subject} down` : (INCIDENT_LABEL[i.kind] ?? i.kind)}\n${i.start} → ${i.end ?? "ongoing"}`, fmtDuration(i.minutes)]),
+      rows(
+        r.incidents.map((i) => [
+          i.kind === "service_down" ? i.subject : (INCIDENT_LABEL[i.kind] ?? i.kind),
+          `${fmtDuration(i.minutes)}${i.end === null ? ", ongoing" : ""}\n${i.start}${i.detail ? ` · ${i.detail}` : ""}`,
+        ]),
       ),
     );
   } else parts.push(para(`<span style="color:${C.good}">none</span>`));
 
-  const shown = r.services.filter((s, i) => i < SERVICES_SHOWN || (s.uptimePct ?? 100) < 100);
-  const rest = r.services.filter((s) => !shown.includes(s));
-  parts.push(h2("services"));
-  parts.push(
-    table(
-      ["service", "up", "cpu", "ram"],
-      shown.map((s) => [`${s.name}\npeak ${v(s.cpuMax, "%")}`, v(s.uptimePct, "%"), v(s.cpuAvg, "%"), v(s.memAvgMb, " MB")]),
-    ),
-  );
-  if (rest.length) parts.push(para(`<span style="color:${C.muted}">+ ${rest.map((s) => esc(s.name)).join(", ")}</span>`));
-
   parts.push(h2("host"));
   parts.push(
-    para(
-      `cpu ${v(r.host.cpu.avg, "%")} avg, ${v(r.host.cpu.max, "%")} peak, load ${v(r.host.load.avg)}<br>` +
-        `ram ${v(r.host.mem.avgGb)}/${v(r.host.mem.totalGb)} GB, peak ${v(r.host.mem.maxGb)} GB<br>` +
-        `gpu ${v(r.host.gpu.avg, "%")} avg, ${v(r.host.gpu.max, "%")} peak, ${v(r.host.gpu.powerAvgW, " W")}<br>` +
-        `temp cpu ${v(r.host.cpuTempMax, "°C")}, gpu ${v(r.host.gpu.tempMax, "°C")}<br>` +
-        `disk ${v(r.disk.usedGb)}/${v(r.disk.totalGb, " GB")}${r.disk.growthGb === null ? "" : `, ${r.disk.growthGb >= 0 ? "+" : ""}${r.disk.growthGb} GB`}<br>` +
-        `<span style="color:${C.muted}">busiest hour ${esc(r.host.cpu.busiestHour ?? "n/a")}</span>`,
-    ),
+    rows([
+      ["cpu", join(num(r.host.cpu.avg, "% avg"), num(r.host.cpu.max, "% peak"))],
+      ["ram", r.host.mem.avgGb === null ? null : `${r.host.mem.avgGb} / ${num(r.host.mem.totalGb, " GB") ?? "?"}`],
+      ["gpu", join(num(r.host.gpu.avg, "% avg"), num(r.host.gpu.powerAvgW, " W"))],
+      ["temps", join(r.host.cpuTempMax === null ? null : `cpu ${r.host.cpuTempMax}°C`, r.host.gpu.tempMax === null ? null : `gpu ${r.host.gpu.tempMax}°C`)],
+      ["disk", r.disk.usedGb === null ? null : `${r.disk.usedGb} / ${r.disk.totalGb} GB${r.disk.growthGb === null ? "" : `\n${r.disk.growthGb >= 0 ? "+" : "−"}${Math.abs(r.disk.growthGb)} GB this period`}`],
+    ]),
   );
 
-  parts.push(h2("watching"));
-  parts.push(para(`${r.watching.hours} h · direct ${r.watching.methods.direct} h · gpu ${r.watching.methods.transcodeHw} h · cpu ${r.watching.methods.transcodeSw} h`));
-  if (r.watching.top.length) parts.push(table(["title", "items", "h"], r.watching.top.map((t) => [t.title, String(t.items), String(t.hours)])));
-  if (r.watching.byDevice.length) parts.push(para(`<span style="color:${C.muted}">${r.watching.byDevice.map((d) => `${esc(d.name)} ${d.hours} h`).join(" · ")}</span>`));
-  if (r.watching.byUser.length > 1) parts.push(para(`<span style="color:${C.muted}">${r.watching.byUser.map((d) => `${esc(d.name)} ${d.hours} h`).join(" · ")}</span>`));
+  const shown = r.services.filter((s, i) => i < SERVICES_SHOWN || (s.uptimePct ?? 100) < 100);
+  if (shown.length) {
+    parts.push(h2("services"));
+    parts.push(
+      rows(
+        shown.map((s) => [
+          s.name,
+          `${s.uptimePct === null || s.uptimePct >= 100 ? "" : `${s.uptimePct}% up · `}${num(s.cpuAvg, "% cpu") ?? "–"} · ${num(s.memAvgMb, " MB") ?? "–"}`,
+        ]),
+      ),
+    );
+    const rest = r.services.length - shown.length;
+    if (rest > 0) parts.push(para(`<span style="font-size:11px;color:${C.muted}">+ ${rest} more, all up</span>`));
+  }
 
-  parts.push(h2("library"));
-  parts.push(para(`+${addedCount(r)} items · ${r.library.downloadedGb} GB down · ${r.library.streamedGb} GB streamed`));
-  const list = (label: string, items: string[]) => items.length && parts.push(para(`<span style="color:${C.muted}">${label}</span> ${items.map(esc).join(", ")}`));
-  list("movies", r.library.movies);
-  list("shows", r.library.shows.map((s) => `${s.series} (${s.episodes})`));
-  list("albums", r.library.albums);
-  if (r.library.requests.length) parts.push(table(["request", "status"], r.library.requests.map((q) => [`${q.title}\n${q.kind}, ${q.at}`, q.status])));
+  if (r.watching.top.length) {
+    parts.push(h2("watching"));
+    const m = r.watching.methods;
+    parts.push(rows(r.watching.top.slice(0, 6).map((t) => [t.title, `${t.hours} h`])));
+    parts.push(
+      para(
+        `<span style="font-size:11px;color:${C.muted}">${esc(
+          [`direct ${m.direct} h`, m.transcodeHw ? `gpu transcode ${m.transcodeHw} h` : "", m.transcodeSw ? `cpu transcode ${m.transcodeSw} h` : "", ...r.watching.byDevice.slice(0, 3).map((d) => `${d.name} ${d.hours} h`)]
+            .filter(Boolean)
+            .join(" · "),
+        )}</span>`,
+      ),
+    );
+  }
+
+  const lib = r.library;
+  if (added || lib.requests.length || lib.downloadedGb || lib.streamedGb) {
+    parts.push(h2("library"));
+    parts.push(
+      rows([
+        ["movies", lib.movies.length ? lib.movies.join(", ") : null],
+        ["shows", lib.shows.length ? lib.shows.map((s) => `${s.series} (${s.episodes})`).join(", ") : null],
+        ["albums", lib.albums.length ? String(lib.albums.length) : null],
+        ["requests", lib.requests.length ? lib.requests.map((q) => `${q.title} (${q.status})`).join(", ") : null],
+        ["traffic", `${lib.downloadedGb} GB down · ${lib.streamedGb} GB streamed`],
+      ]),
+    );
+    if (lib.albums.length) parts.push(para(`<span style="font-size:12px;color:${C.muted}">${lib.albums.map(esc).join(" · ")}</span>`));
+  }
 
   const f = r.files;
-  if (f?.books) {
-    parts.push(h2("books"));
-    parts.push(para(`+${f.books.added.length} this period · ${f.books.total} in kavita`));
-    list("added", f.books.added);
-  }
-  if (f?.share) {
-    parts.push(h2("file share"));
-    parts.push(para(`${f.share.gb} GB used`));
-    if (f.share.folders.length) parts.push(table(["folder", "GB"], f.share.folders.slice(0, 8).map((x) => [x.name, String(x.gb)])));
+  if (f?.books || f?.share) {
+    parts.push(h2("files"));
+    parts.push(
+      rows([
+        ["books", f.books ? `${f.books.total} in kavita${f.books.added.length ? `, +${f.books.added.length}` : ""}` : null],
+        ...(f.share ? [["share", `${f.share.gb} GB`] as [string, string], ...f.share.folders.slice(0, 6).map((x) => [`  ${x.name}/`, `${x.gb} GB`] as [string, string])] : []),
+      ]),
+    );
+    if (f.books?.added.length) parts.push(para(`<span style="font-size:12px;color:${C.muted}">${f.books.added.map(esc).join(" · ")}</span>`));
   }
 
   parts.push(close());
