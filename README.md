@@ -41,6 +41,7 @@ again safely with `python3 -I scripts/<name>.py`. They read keys from `.env` and
 | `configure-jellyfin-refresh.py` | Sonarr and Radarr tell Jellyfin to rescan after each import |
 | `configure-soulseek.py` | Soularr looks for Lidarr's missing albums on Soulseek, with the same quality rule |
 | `configure-jellyfin-lyrics.py` | downloads lyrics for all music as `.lrc` files next to the tracks |
+| `configure-jellyfin-introskipper.py` | installs Intro Skipper: "Skip Intro" / "Skip Credits" buttons on every series, found from the audio of each season |
 | `configure-miniflux.py` | Miniflux: passwords, the digest's API key, and the feeds in `config/miniflux/feeds.txt` |
 
 ## access
