@@ -39,8 +39,8 @@ export class ProwlarrClient extends JsonClient {
     }));
   }
 
-  /** One free-text query in TV + anime categories. Links stay server-side (Prowlarr download links carry its API key). */
-  async searchTv(query: string, timeoutMs = 20_000): Promise<TvRelease[]> {
+  /** One free-text query in TV + anime categories. Links stay server-side (Prowlarr download links carry its API key). Prowlarr answers when its slowest indexer does; private trackers queue queries (BakaBT: one every 2 s), hence the margin under the 45 s an MCP call may take. */
+  async searchTv(query: string, timeoutMs = 35_000): Promise<TvRelease[]> {
     const r = (await this.request<any[]>("GET", "/api/v1/search?categories=5000&categories=5070", { query, type: "search", limit: 100 }, undefined, timeoutMs)) ?? [];
     return r
       .filter((x) => x?.protocol === "torrent" && (x.magnetUrl || x.downloadUrl))

@@ -117,6 +117,8 @@ export interface ReleaseOption {
   rejections: string[];
   /** Other indexers carrying the same release (same name words and size); the listed one is the copy Sonarr/Radarr ranks first. */
   alsoOn?: string[];
+  /** How the quick search read it, when that is a guess (a batch named without a season). */
+  note?: string;
 }
 
 /**
@@ -205,6 +207,7 @@ export function releaseOptions(list: any[], opts: { includeRejected?: boolean; l
     approved: isApproved(r),
     rejections: (r.rejections ?? []).slice(0, 3).map((x: any) => clean(typeof x === "string" ? x : (x?.message ?? x?.reason ?? ""), 120)),
     ...(copies.length ? { alsoOn: copies.map((c: any) => `${clean(c.indexer, 40)} (${c.seeders ?? "?"} seeders)`) } : {}),
+    ...(r.note ? { note: clean(r.note, 120) } : {}),
   }));
   const keys = rows.map(([r]) => ({ guid: String(r.guid), indexerId: Number(r.indexerId), title: clean(r.title, 160), approved: isApproved(r), ...(r.push ? { push: r.push as PushRelease } : {}) }));
   return { options, keys };
@@ -241,6 +244,8 @@ function routeTarget(
 export interface SeriesInfo {
   id: number;
   title: string;
+  /** First-aired year, when Sonarr has it. */
+  year?: number;
   seriesType: string;
   qualityProfileId?: number;
   monitored: boolean;
@@ -267,6 +272,7 @@ export class SonarrClient extends JsonClient {
     return {
       id: s.id,
       title: clean(s.title, 120),
+      ...(Number(s.year) > 0 ? { year: Number(s.year) } : {}),
       seriesType: s.seriesType,
       qualityProfileId: s.qualityProfileId,
       monitored: !!s.monitored,

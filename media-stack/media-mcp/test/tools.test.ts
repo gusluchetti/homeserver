@@ -8,7 +8,7 @@ import { JellyfinClient } from "../src/clients/jellyfin.js";
 import { LidarrClient } from "../src/clients/lidarr.js";
 import { ProwlarrClient } from "../src/clients/prowlarr.js";
 import { openDb } from "../src/db.js";
-import { registerTools, type Deps } from "../src/tools.js";
+import { registerTools, seasonlessName, type Deps } from "../src/tools.js";
 import { fx, mockFetch, type Call } from "./helpers.js";
 
 type Routes = Record<string, any>;
@@ -954,6 +954,70 @@ describe("quick release search (series default)", () => {
     const g = await call("grab_release", { tmdbId: 30981, type: "tv", n: 1 });
     expect(g.summary).toContain("Sent");
     expect(sonarrF.calls.find((c) => c.path === "/api/v3/release/push")?.body).toMatchObject({ title: "[Grp] Monster S01 (BD 1080p)", magnetUrl: "magnet:?xt=50", protocol: "torrent", seriesId: 49 });
+  });
+
+  test("a batch named without a season is read as the whole season and pushed under that name", async () => {
+    const r0 = routes();
+    const big = pr("Monster (BD 1080p) [Fussoir]", 192, { size: 36e9 });
+    const special = pr("Monster: Special (BD 1080p) [Grp]", 22, { size: 1.2e9 });
+    r0.prowlarr["GET /api/v1/search"] = () => [big, special, pr("Monster Hunter (BD 1080p) [X]", 5, { size: 40e9 })];
+    const parse = r0.sonarr["GET /api/v3/parse"];
+    r0.sonarr["GET /api/v3/parse"] = (u: URL) =>
+      u.searchParams.get("title") === "Monster S01 (BD 1080p) [Fussoir]"
+        ? { series: { id: 49 }, parsedEpisodeInfo: { fullSeason: true, seasonNumber: 1, releaseGroup: "Fussoir", quality: { quality: { name: "Bluray-1080p", resolution: 1080 } } }, episodes: [{ seasonNumber: 1, episodeNumber: 1 }], customFormatScore: 100, customFormats: [] }
+        : parse(u);
+    const { deps, sonarrF } = setup(r0);
+    const { call } = await connect(deps);
+    const r = await call("list_releases", { tmdbId: 30981, type: "tv", season: 1, includeRejected: true });
+    expect(r.data.releases.map((x: any) => x.title)).toEqual(["Monster (BD 1080p) [Fussoir]"]);
+    expect(r.data.releases[0]).toMatchObject({ quality: "Bluray-1080p", group: "Fussoir", fullSeason: true, approved: true, note: expect.stringContaining("whole season") });
+    // Too small for 74 episodes: never re-read.
+    expect(sonarrF.calls.some((c) => c.query.title === "Monster S01: Special (BD 1080p) [Grp]")).toBe(false);
+    await call("grab_release", { tmdbId: 30981, type: "tv", n: 1 });
+    expect(sonarrF.calls.find((c) => c.path === "/api/v3/release/push")?.body).toMatchObject({ title: "Monster S01 (BD 1080p) [Fussoir]", magnetUrl: "magnet:?xt=192" });
+  });
+
+  test("Prowlarr not answering is an error, not an empty list", async () => {
+    const r0 = routes();
+    r0.prowlarr["GET /api/v1/search"] = () => {
+      throw new DOMException("slow", "TimeoutError");
+    };
+    const { deps } = setup(r0);
+    const { call } = await connect(deps);
+    const r = await call("list_releases", { tmdbId: 30981, type: "tv", season: 1 });
+    expect(r.summary).toContain("Prowlarr timed out");
+    expect(r.data.releases).toBeUndefined();
+  });
+
+  test("one failed query still lists what came back, marked incomplete", async () => {
+    const r0 = routes();
+    r0.prowlarr["GET /api/v1/search"] = (u: URL) => {
+      if (u.searchParams.get("query")!.endsWith("S01")) throw new DOMException("slow", "TimeoutError");
+      return [pr("[Grp] Monster S01 (BD 1080p)", 50)];
+    };
+    const { deps } = setup(r0);
+    const { call } = await connect(deps);
+    const r = await call("list_releases", { tmdbId: 30981, type: "tv", season: 1 });
+    expect(r.data.incomplete).toBe(true);
+    expect(r.data.releases.map((x: any) => x.title)).toEqual(["[Grp] Monster S01 (BD 1080p)"]);
+    expect(r.summary).toContain("may be incomplete");
+  });
+
+  test("seasonlessName puts the season after the series name, only at the start", () => {
+    expect(seasonlessName("Cowboy Bebop (BD 1080p) [Fussoir]", "Cowboy Bebop", 1)).toBe("Cowboy Bebop S01 (BD 1080p) [Fussoir]");
+    expect(seasonlessName("[JySzE] Cowboy.Bebop [v3] [ITBD]", "Cowboy Bebop", 1)).toBe("[JySzE] Cowboy.Bebop S01 [v3] [ITBD]");
+    expect(seasonlessName("Best of Cowboy Bebop", "Cowboy Bebop", 1)).toBeNull();
+    expect(seasonlessName("Cowboy Bebopper (BD)", "Cowboy Bebop", 1)).toBeNull();
+    // Seen live: the movie, the live-action remake and specials are not the season.
+    expect(seasonlessName("[Aergia] Cowboy Bebop The Movie - Knockin' on Heaven's Door (2001) (BDRemux 1080p)", "Cowboy Bebop", 1, 1998)).toBeNull();
+    expect(seasonlessName("[Arid] Cowboy Bebop: The Movie - Knockin' on Heaven's Door (BDRip 1080p)", "Cowboy Bebop", 1, 1998)).toBeNull();
+    expect(seasonlessName("Cowboy.Bebop.2021.COMPLETE.1080p.WEB.H264-MIXED", "Cowboy Bebop", 1, 1998)).toBeNull();
+    expect(seasonlessName("Cowboy Bebop: Session XX - Mish-Mash Blues (BD 1080p) [JySzE]", "Cowboy Bebop", 1, 1998)).toBeNull();
+    expect(seasonlessName("[DB] Cowboy Bebop+OVA+Movie [BD1080p]", "Cowboy Bebop", 1, 1998)).toBeNull();
+    expect(seasonlessName("Cowboy Bebop 1-26 Complete [BDRip-720p]", "Cowboy Bebop", 1, 1998)).toBeNull();
+    // The series' own year is fine; so are codec, resolution and bitrate numbers.
+    expect(seasonlessName("Cowboy Bebop (1998) [BD 1080p x264 FLAC]", "Cowboy Bebop", 1, 1998)).toBe("Cowboy Bebop S01 (1998) [BD 1080p x264 FLAC]");
+    expect(seasonlessName("Cowboy Bebop 1080p Bluray x265 (4,000kb/s)", "Cowboy Bebop", 1, 1998)).toBe("Cowboy Bebop S01 1080p Bluray x265 (4,000kb/s)");
   });
 
   test("a push Sonarr rejects is reported and not counted", async () => {

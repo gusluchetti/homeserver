@@ -15,7 +15,7 @@ import type { HomestatsClient } from "./clients/homestats.js";
 import { HttpError } from "./clients/http.js";
 import type { JellyfinClient } from "./clients/jellyfin.js";
 import type { LidarrClient } from "./clients/lidarr.js";
-import type { ProwlarrClient } from "./clients/prowlarr.js";
+import type { ProwlarrClient, TvRelease } from "./clients/prowlarr.js";
 import { Catalog, type MediaType, type TitleDetails } from "./clients/catalog.js";
 import { dayKey, nowSec } from "./db.js";
 
@@ -239,19 +239,54 @@ const RELEASE_RESULT_TTL_MS = 15 * 60 * 1000;
 /** Quick search parses at most this many releases (most seeded first). */
 export const QUICK_PARSE_LIMIT = 50;
 
+/** A name with no season or episodes is read as the whole season only from this size per episode up (keeps out specials and samples). */
+const MIN_BATCH_BYTES_PER_EPISODE = 100e6;
+
+/** Names that are something else than the series' episodes: a season or episode marker, or a movie, special or extra. */
+const NOT_A_SEASONLESS_BATCH =
+  /\bS\d{1,2}(?:E\d+)?\b|\bseason\b|\bep(?:isode)?s?\b|\b\d{1,4}\s*[-~]\s*\d{1,4}\b|\b(?:the\s+)?movie\b|\bfilm\b|\bgekijou?ban\b|\bOVAs?\b|\bONAs?\b|\bspecials?\b|\bsession\s*xx\b|\bOST\b|\bsoundtrack\b|\bmusic\b|\bartbook\b|\bscans?\b|\bmanga\b|\blive[\s.-]?action\b|\bNF\b|\bnetflix\b/i;
+
+/**
+ * A release name with the series name but no season or episodes, as private trackers name batches
+ * ("Cowboy Bebop (BD 1080p) [Fussoir]", "[Group] Title [BD]"): the same name with the season after the series name,
+ * so Sonarr's parser can read it. Only the series name at the start (after [Group] tags) counts; names with a season
+ * or episode marker, a movie/special/extra word, or a year other than the series' are left alone. Null otherwise.
+ */
+export function seasonlessName(title: string, seriesName: string, season: number, year?: number): string | null {
+  const words = seriesName.match(/[\p{L}\p{N}]+/gu) ?? [];
+  if (!words.length) return null;
+  const m = new RegExp(`(?<![\\p{L}\\p{N}])${words.join("[^\\p{L}\\p{N}]+")}(?![\\p{L}\\p{N}])`, "iu").exec(title);
+  if (!m || !/^(\s*\[[^\]]*\]\s*)*$/.test(title.slice(0, m.index))) return null;
+  const end = m.index + m[0].length;
+  const rest = title.slice(end);
+  if (NOT_A_SEASONLESS_BATCH.test(rest)) return null;
+  // A year in the name names one show (a remake, the live-action): only the series' own.
+  for (const y of rest.match(/\b(?:19|20)\d{2}\b/g) ?? []) if (!year || Number(y) !== year) return null;
+  return `${title.slice(0, end)} S${String(season).padStart(2, "0")}${rest}`;
+}
+
 /**
  * Quick release search for one season: one Prowlarr query per phrasing (title, and title + SNN) instead of Sonarr's
  * season + per-episode searches, then Sonarr's parser for series match, episodes, quality and custom formats. The
  * profile verdict is an estimate (allowed quality + minimum score); Sonarr decides for real when the release is pushed.
- * Returns release objects shaped like Sonarr's interactive search, already in ranking order.
+ * Batches named without a season count as the whole season when the series has only one (see seasonlessName); they
+ * are pushed to Sonarr under that name, so it tracks and imports them.
+ * Returns release objects shaped like Sonarr's interactive search, already in ranking order, and whether a query failed.
  */
-async function quickSeasonSearch(deps: Deps, s: SeriesInfo, season: number): Promise<any[]> {
+async function quickSeasonSearch(deps: Deps, s: SeriesInfo, season: number): Promise<{ list: any[]; incomplete: boolean }> {
   const name = s.title.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   const queries = [name, `${name} S${String(season).padStart(2, "0")}`];
-  const [found, rules] = await Promise.all([
-    Promise.all(queries.map((q) => deps.prowlarr.searchTv(q).catch(() => []))),
+  const [settled, rules] = await Promise.all([
+    Promise.allSettled(queries.map((q) => deps.prowlarr.searchTv(q))),
     s.qualityProfileId ? attempt(deps.sonarr.profileRules(s.qualityProfileId)) : undefined,
   ]);
+  const failed = settled.filter((x): x is PromiseRejectedResult => x.status === "rejected");
+  // Every query failed (Prowlarr down or an indexer too slow): say so, rather than "0 releases found".
+  if (failed.length === settled.length) throw failed[0]!.reason;
+  const found = settled.map((x) => (x.status === "fulfilled" ? x.value : []));
+  const regular = s.seasons.filter((x) => x.season > 0);
+  const episodesInSeason = regular.find((x) => x.season === season)?.total ?? 0;
+  const batchesAreThisSeason = regular.length === 1 && regular[0]!.season === season;
   const seen = new Set<string>();
   const candidates = found
     .flat()
@@ -259,10 +294,17 @@ async function quickSeasonSearch(deps: Deps, s: SeriesInfo, season: number): Pro
     .sort((a, b) => b.seeders - a.seeders)
     .slice(0, QUICK_PARSE_LIMIT);
   const parsed: (Awaited<ReturnType<SonarrClient["parse"]>> | undefined)[] = new Array(candidates.length);
-  for (let i = 0; i < candidates.length; i += 10) {
-    const batch = await Promise.all(candidates.slice(i, i + 10).map((c) => attempt(deps.sonarr.parse(c.title))));
-    batch.forEach((p, j) => (parsed[i + j] = p));
-  }
+  /** Name Sonarr read the release by, when it is not the release's own (a batch named without a season). */
+  const readAs: (string | undefined)[] = new Array(candidates.length);
+  const readOne = async (c: TvRelease, i: number) => {
+    const p = await attempt(deps.sonarr.parse(c.title));
+    if (p?.seriesId || !batchesAreThisSeason || c.size < MIN_BATCH_BYTES_PER_EPISODE * episodesInSeason) return (parsed[i] = p);
+    const alt = seasonlessName(c.title, name, season, s.year);
+    const q = alt ? await attempt(deps.sonarr.parse(alt)) : undefined;
+    if (q?.seriesId === s.id && q.fullSeason) (parsed[i] = q), (readAs[i] = alt!);
+    else parsed[i] = p;
+  };
+  for (let i = 0; i < candidates.length; i += 10) await Promise.all(candidates.slice(i, i + 10).map((c, j) => readOne(c, i + j)));
   const out: any[] = [];
   candidates.forEach((c, i) => {
     const p = parsed[i];
@@ -275,11 +317,13 @@ async function quickSeasonSearch(deps: Deps, s: SeriesInfo, season: number): Pro
       releaseGroup: p.group, quality: { quality: { name: p.quality } }, languages: p.languages.map((n) => ({ name: n })), customFormats: p.customFormats.map((n) => ({ name: n })),
       customFormatScore: p.score, fullSeason: p.fullSeason, seasonNumber: season, episodeNumbers: p.fullSeason ? [] : eps,
       approved: !rejections.length, rejected: rejections.length > 0, rejections, resolution: p.resolution,
-      push: { title: c.title, magnetUrl: c.magnetUrl, downloadUrl: c.downloadUrl, publishDate: c.publishDate, size: c.size, seeders: c.seeders, indexer: c.indexer, seriesId: s.id },
+      ...(readAs[i] ? { note: "No season in the name: read as the whole season." } : {}),
+      push: { title: readAs[i] ?? c.title, magnetUrl: c.magnetUrl, downloadUrl: c.downloadUrl, publishDate: c.publishDate, size: c.size, seeders: c.seeders, indexer: c.indexer, seriesId: s.id },
     });
   });
   // Like Sonarr for a season search: season packs first, then custom format score, resolution, seeders.
-  return out.sort((a, b) => Number(b.fullSeason) - Number(a.fullSeason) || b.customFormatScore - a.customFormatScore || b.resolution - a.resolution || b.seeders - a.seeders);
+  out.sort((a, b) => Number(b.fullSeason) - Number(a.fullSeason) || b.customFormatScore - a.customFormatScore || b.resolution - a.resolution || b.seeders - a.seeders);
+  return { list: out, incomplete: failed.length > 0 };
 }
 
 /** Drop the stored list and search results for a title (after a grab, or when Sonarr/Radarr's cache dropped them). */
@@ -595,6 +639,7 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
         const label = `${p.details.title}${p.details.year ? ` (${p.details.year})` : ""}`;
         let found: Awaited<ReturnType<typeof releaseSearch>>;
         let season: number | null = null;
+        let incomplete = false;
         if (p.type === "tv") {
           const s = await deps.sonarr.seriesByTmdb(p.tmdbId);
           if (!s) return { summary: `${label} is not in Sonarr yet. Use request_media with pickRelease=true to add it without downloading.`, data: { error: "not_in_sonarr" }, status: "refused" };
@@ -603,7 +648,11 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
           if (!s.seasons.some((x) => x.season === season)) return { summary: `${label} has no season ${season} in Sonarr.`, data: { error: "bad_season" }, status: "refused" };
           const id = s.id, n = season;
           if (args.deep) found = await releaseSearch(deps, `tv:${p.tmdbId}:${n}`, () => deps.sonarr.rawReleases(id, n));
-          else found = { raw: await quickSeasonSearch(deps, s, n), doneAt: (deps.now?.() ?? new Date()).getTime() };
+          else {
+            const q = await quickSeasonSearch(deps, s, n);
+            found = { raw: q.list, doneAt: (deps.now?.() ?? new Date()).getTime() };
+            incomplete = q.incomplete;
+          }
         } else {
           const m = await deps.radarr.movieByTmdb(p.tmdbId);
           if (!m) return { summary: `${label} is not in Radarr yet. Use request_media with pickRelease=true to add it without downloading.`, data: { error: "not_in_radarr" }, status: "refused" };
@@ -626,8 +675,12 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
         const tail = !options.length
           ? accepted === 0 && raw.length ? " None fits the profile; pass includeRejected=true to see them anyway." : ""
           : ` Showing ${options.length}${args.includeRejected ? "" : " accepted"}, best first. Grab one with grab_release and its n.`;
+        const partial = incomplete ? " One indexer query failed (Prowlarr or an indexer too slow), so the list may be incomplete." : "";
         const more = quick ? " Not what you want? deep=true searches every episode (slow for anime)." : "";
-        return { summary: head + tail + more, data: { tmdbId: p.tmdbId, type: p.type, title: p.details.title, season, search: quick ? "quick" : "deep", total: raw.length, accepted, releases: options } };
+        return {
+          summary: head + partial + tail + more,
+          data: { tmdbId: p.tmdbId, type: p.type, title: p.details.title, season, search: quick ? "quick" : "deep", total: raw.length, accepted, ...(incomplete ? { incomplete } : {}), releases: options },
+        };
       }),
   );
 
