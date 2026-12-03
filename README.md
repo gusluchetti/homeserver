@@ -8,7 +8,7 @@ instance for Steam card idling.
 
 | path | what's in it |
 | --- | --- |
-| `media-stack/` | Jellyfin, Sonarr, Radarr, Lidarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr, Recyclarr, slskd and Soularr for Soulseek, Miniflux for RSS, Kavita for ebooks, Samba for a file share, Caddy, cloudflared, plus three small apps of my own: `media-mcp`, a Claude connector for finding, requesting and picking releases; `homestats`, which collects metrics and sends a weekly email and alerts; and `digest`, a twice-weekly email of headlines from Miniflux |
+| `media-stack/` | Jellyfin, Sonarr, Radarr, Lidarr, Prowlarr, qBittorrent, Bazarr, Recyclarr, slskd and Soularr for Soulseek, Miniflux for RSS, Kavita for ebooks, Samba for a file share, Caddy, cloudflared, plus three small apps of my own: `media-mcp`, a Claude connector for finding, requesting and picking releases; `homestats`, which collects metrics and sends a weekly email and alerts; and `digest`, a twice-weekly email of headlines from Miniflux |
 | `asf/` | ArchiSteamFarm |
 
 ## running

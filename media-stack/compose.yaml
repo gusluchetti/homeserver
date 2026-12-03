@@ -73,16 +73,6 @@ services:
     ports:
       - ${BIND_ADDR}:9696:9696
 
-  flaresolverr:
-    <<: *common
-    container_name: flaresolverr
-    healthcheck: { <<: *hc, test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8191/health"] }
-    dns: [1.1.1.1, 1.0.0.1]          # ISP DNS blocks several indexers; use Cloudflare resolver for these
-    image: ghcr.io/flaresolverr/flaresolverr:v3.5.2
-    environment:
-      TZ: ${TZ}
-      LOG_LEVEL: info
-
   sonarr:
     <<: *common
     container_name: sonarr
