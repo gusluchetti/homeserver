@@ -148,7 +148,7 @@ services:
       SLSKD_SLSK_USERNAME: ${SLSK_USERNAME}
       SLSKD_SLSK_PASSWORD: ${SLSK_PASSWORD}
       SLSKD_SLSK_LISTEN_PORT: ${SLSK_PORT}
-      SLSKD_USERNAME: admin
+      SLSKD_USERNAME: ${ADMIN_USER:-admin}
       SLSKD_PASSWORD: ${SLSKD_WEB_PASSWORD}
       SLSKD_API_KEY: ${SLSKD_API_KEY}
       SLSKD_SHARED_DIR: /music
@@ -352,10 +352,11 @@ services:
       DATABASE_URL: postgres://miniflux:${MINIFLUX_DB_PASSWORD}@miniflux-db/miniflux?sslmode=disable
       RUN_MIGRATIONS: "1"
       CREATE_ADMIN: "1"
-      ADMIN_USERNAME: admin
+      ADMIN_USERNAME: ${ADMIN_USER:-admin}     # only used when the account is first created
       ADMIN_PASSWORD: ${MINIFLUX_ADMIN_PASSWORD}
       BASE_URL: https://rss.${HOME_DOMAIN}
       POLLING_FREQUENCY: "30"           # minutes between checks of each feed
+      CLEANUP_ARCHIVE_UNREAD_DAYS: "7"  # unread entries older than a week are archived
     ports:
       - ${BIND_ADDR}:8085:8080
     healthcheck: { <<: *hc, start_period: 30s, test: ["CMD", "/usr/bin/miniflux", "-healthcheck", "auto"] }

@@ -16,18 +16,16 @@ Esports         | EsportsTales TFT   | https://www.esportstales.com/teamfight-ta
 Esports         | Esports Insider    | https://esportsinsider.com/feed      | keep:EntryTitle=(?i)(rocket league|rlcs|\btft\b|teamfight|valorant|\bvct\b|league of legends|\blol\b|\blck\b|\blec\b|\blpl\b|\bcblol\b|worlds|\bmsi\b|faker)
 Esports         | esports.gg         | https://esports.gg/feed/             | keep:EntryTitle=(?i)(rocket league|rlcs|\btft\b|teamfight|valorant|\bvct\b|league of legends|\blol\b|\blck\b|\blec\b|\blpl\b|\bcblol\b|worlds|\bmsi\b|faker)
 
-PC gaming       | Rock Paper Shotgun | https://www.rockpapershotgun.com/feed
-PC gaming       | Eurogamer          | https://www.eurogamer.net/feed
-PC gaming       | GamingOnLinux      | https://www.gamingonlinux.com/article_rss.php
+PC gaming       | Rock Paper Shotgun | https://www.rockpapershotgun.com/feed | block:EntryTitle=(?i)(\bdeals\b|great deal|\bbundle\b|\bsale\b|% off|discount|black friday|\bwordle\b|\bguide\b|\bhow to\b)
+PC gaming       | Eurogamer          | https://www.eurogamer.net/feed | block:EntryTitle=(?i)(\bdeals\b|great deal|\bbundle\b|\bsale\b|% off|discount|black friday|\bwordle\b|\bguide\b|\bhow to\b)
+PC gaming       | GamingOnLinux      | https://www.gamingonlinux.com/article_rss.php | block:EntryTitle=(?i)(\bdeals\b|great deal|\bbundle\b|\bsale\b|% off|discount|black friday|\bwordle\b|\bguide\b|\bhow to\b)
 
 Tracker signups | Opentrackers       | https://opentrackers.org/feed/ | keep:EntryTitle=(?i)(open|signup|sign-up|invite|registration)
 
-Brazil          | g1 Política        | https://g1.globo.com/rss/g1/politica/
 Brazil          | Agência Brasil     | https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml
 Brazil          | Poder360           | https://www.poder360.com.br/feed/
 
 World           | BBC World          | https://feeds.bbci.co.uk/news/world/rss.xml | block:EntryURL=/videos?/
-World           | Al Jazeera         | https://www.aljazeera.com/xml/rss/all.xml   | block:EntryURL=/videos?/
 
 Hacker News     | Hacker News        | https://hnrss.org/best
 

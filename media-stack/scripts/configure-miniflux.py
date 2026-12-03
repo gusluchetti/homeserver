@@ -42,7 +42,7 @@ env = read_env()
 
 subprocess.run(["docker", "compose", "up", "-d", "miniflux-db", "miniflux"], cwd=ROOT, check=True, capture_output=True)
 BASE = f"http://{env['BIND_ADDR']}:8085"
-basic = "Basic " + base64.b64encode(f"admin:{env['MINIFLUX_ADMIN_PASSWORD']}".encode()).decode()
+basic = "Basic " + base64.b64encode(f"{env.get('ADMIN_USER') or 'admin'}:{env['MINIFLUX_ADMIN_PASSWORD']}".encode()).decode()
 
 
 def call(path, method="GET", body=None, auth=None):
