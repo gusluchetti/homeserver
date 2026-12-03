@@ -142,6 +142,8 @@ export interface PushRelease {
   seeders: number | null;
   indexer: string;
   seriesId: number;
+  /** Sonarr IndexerFlags bits; custom formats can score them (e.g. freeleech). */
+  indexerFlags?: number;
 }
 
 /** What Sonarr's parser makes of a release name, plus the episodes it maps to for the matched series. */
@@ -162,6 +164,14 @@ export interface ParsedRelease {
 export interface ProfileRules {
   allowed: Set<string>;
   minScore: number;
+  /** Profile scores of custom formats made only of indexer-flag conditions: the parser can't see flags, so the quick search adds these itself. */
+  flagScores: { mask: number; score: number; name: string }[];
+}
+
+/** Score that flag-only custom formats add for these indexer flags. */
+export function flagScore(flags: number, rules: ProfileRules): { score: number; names: string[] } {
+  const hit = rules.flagScores.filter((f) => (flags & f.mask) !== 0);
+  return { score: hit.reduce((n, f) => n + f.score, 0), names: hit.map((f) => f.name) };
 }
 
 /** Estimated profile verdict for a parsed release; Sonarr makes the real decision when the release is pushed. */
@@ -308,14 +318,26 @@ export class SonarrClient extends JsonClient {
   }
 
   async profileRules(profileId: number): Promise<ProfileRules> {
-    const p = await this.request<any>("GET", `/api/v3/qualityprofile/${profileId}`);
+    const [p, formats] = await Promise.all([
+      this.request<any>("GET", `/api/v3/qualityprofile/${profileId}`),
+      this.request<any[]>("GET", "/api/v3/customformat").catch(() => [] as any[]),
+    ]);
     const allowed = new Set<string>();
     for (const item of p?.items ?? []) {
       if (!item.allowed) continue;
       if (item.quality?.name) allowed.add(item.quality.name);
       for (const sub of item.items ?? []) if (sub.quality?.name) allowed.add(sub.quality.name);
     }
-    return { allowed, minScore: Number(p?.minFormatScore ?? 0) };
+    const scoreOf = new Map<number, number>((p?.formatItems ?? []).map((f: any) => [Number(f.format), Number(f.score ?? 0)]));
+    const flagScores: ProfileRules["flagScores"] = [];
+    for (const cf of formats ?? []) {
+      const specs = cf?.specifications ?? [];
+      const score = scoreOf.get(Number(cf?.id)) ?? 0;
+      if (!score || !specs.length || !specs.every((x: any) => x.implementation === "IndexerFlagSpecification" && !x.negate)) continue;
+      const value = (x: any) => Number(Array.isArray(x.fields) ? x.fields.find((f: any) => f.name === "value")?.value : x.fields?.value) || 0;
+      flagScores.push({ mask: specs.reduce((m: number, x: any) => m | value(x), 0), score, name: clean(cf.name, 40) });
+    }
+    return { allowed, minScore: Number(p?.minFormatScore ?? 0), flagScores };
   }
 
   /** Hand a release found outside Sonarr to it; Sonarr checks it against the profile and grabs it only if it fits. */
@@ -330,6 +352,7 @@ export class SonarrClient extends JsonClient {
       seeders: r.seeders,
       indexer: r.indexer,
       seriesId: r.seriesId,
+      indexerFlags: r.indexerFlags ?? 0,
     });
     const d = (Array.isArray(out) ? out : [out])[0] ?? {};
     return {

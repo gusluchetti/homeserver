@@ -15,6 +15,16 @@ export interface TvRelease extends IndexerRelease {
   indexerId: number;
   leechers: number | null;
   ageDays: number | null;
+  /** Indexer flags as Sonarr numbers them (1 freeleech, 2 halfleech, ...); public trackers all report freeleech. */
+  indexerFlags: number;
+}
+
+/** Prowlarr's flag names to Sonarr's IndexerFlags bits. */
+const SONARR_FLAG_BITS: Record<string, number> = { freeleech: 1, halfleech: 2, doubleupload: 4, internal: 8, scene: 16, freeleech75: 32, freeleech25: 64, nuked: 128 };
+export function sonarrFlags(flags: unknown): number {
+  let out = 0;
+  for (const f of Array.isArray(flags) ? flags : []) out |= SONARR_FLAG_BITS[String(typeof f === "object" && f ? ((f as any).name ?? "") : f).toLowerCase().replace(/^g_|[^a-z0-9]/g, "")] ?? 0;
+  return out;
 }
 
 /**
@@ -56,6 +66,7 @@ export class ProwlarrClient extends JsonClient {
         downloadUrl: x.downloadUrl ?? null,
         publishDate: x.publishDate ?? null,
         ageDays: x.age !== undefined ? Number(x.age) : null,
+        indexerFlags: sonarrFlags(x.indexerFlags),
       }));
   }
 }

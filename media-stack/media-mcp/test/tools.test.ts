@@ -6,7 +6,7 @@ import { RadarrClient, SonarrClient } from "../src/clients/arr.js";
 import { HomestatsClient } from "../src/clients/homestats.js";
 import { JellyfinClient } from "../src/clients/jellyfin.js";
 import { LidarrClient } from "../src/clients/lidarr.js";
-import { ProwlarrClient } from "../src/clients/prowlarr.js";
+import { ProwlarrClient, sonarrFlags } from "../src/clients/prowlarr.js";
 import { openDb } from "../src/db.js";
 import { registerTools, seasonlessName, type Deps } from "../src/tools.js";
 import { fx, mockFetch, type Call } from "./helpers.js";
@@ -975,6 +975,31 @@ describe("quick release search (series default)", () => {
     expect(sonarrF.calls.some((c) => c.query.title === "Monster S01: Special (BD 1080p) [Grp]")).toBe(false);
     await call("grab_release", { tmdbId: 30981, type: "tv", n: 1 });
     expect(sonarrF.calls.find((c) => c.path === "/api/v3/release/push")?.body).toMatchObject({ title: "Monster S01 (BD 1080p) [Fussoir]", magnetUrl: "magnet:?xt=192" });
+  });
+
+  test("indexer flags: flag-only custom formats count in the estimate, and the flags reach Sonarr on push", async () => {
+    const r0 = routes();
+    r0.prowlarr["GET /api/v1/search"] = () => [pr("[Grp] Monster S01 (BD 1080p)", 50, { indexerFlags: ["freeleech"] }), pr("[Dub] Monster S01 (1080p)", 90)];
+    (r0.sonarr as any)["GET /api/v3/customformat"] = [
+      { id: 31, name: "Freeleech", specifications: [{ implementation: "IndexerFlagSpecification", negate: false, fields: [{ name: "value", value: 1 }] }] },
+      { id: 32, name: "Mixed", specifications: [{ implementation: "IndexerFlagSpecification", negate: false, fields: [{ name: "value", value: 1 }] }, { implementation: "SourceSpecification", negate: false, fields: [{ name: "value", value: 6 }] }] },
+    ];
+    const profile = r0.sonarr["GET /api/v3/qualityprofile/8"] as any;
+    r0.sonarr["GET /api/v3/qualityprofile/8"] = { ...profile, formatItems: [{ format: 31, name: "Freeleech", score: 100 }, { format: 32, name: "Mixed", score: 999 }] };
+    const { deps, sonarrF } = setup(r0);
+    const { call } = await connect(deps);
+    const r = await call("list_releases", { tmdbId: 30981, type: "tv", season: 1, includeRejected: true });
+    // Only the flag-only format is added (Sonarr's parser already scored the rest).
+    expect(r.data.releases[0]).toMatchObject({ title: "[Grp] Monster S01 (BD 1080p)", score: 1400, customFormats: ["Anime BD Tier 02", "Freeleech"] });
+    await call("grab_release", { tmdbId: 30981, type: "tv", n: 1 });
+    expect(sonarrF.calls.find((c) => c.path === "/api/v3/release/push")?.body).toMatchObject({ title: "[Grp] Monster S01 (BD 1080p)", indexerFlags: 1 });
+  });
+
+  test("sonarrFlags maps Prowlarr's flag names to Sonarr's bits", () => {
+    expect(sonarrFlags(["freeleech"])).toBe(1);
+    expect(sonarrFlags(["freeleech", "internal", "Double_Upload"])).toBe(13);
+    expect(sonarrFlags([{ id: 1, name: "G_Freeleech" }])).toBe(1);
+    expect(sonarrFlags(undefined)).toBe(0);
   });
 
   test("Prowlarr not answering is an error, not an empty list", async () => {

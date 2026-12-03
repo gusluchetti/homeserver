@@ -14,6 +14,14 @@
 # min_format_score 0 accepts an unlisted release, ranked below tiered ones. Ties go to indexer priority (BakaBT first).
 # House rule on top (config/recyclarr/custom-formats/): Bluray Source +50 in the anime profiles, so an unlisted group's
 # Blu-ray beats a WEB rip that only has a streaming-service tag (NF is +4); small enough never to jump a tier (100 apart).
+# Freeleech +100 in the anime profiles: Sonarr can't score by indexer, and Prowlarr flags every public-tracker release
+# freeleech, so in practice this ranks BakaBT's non-freeleech torrents a tier lower (ratio); between equals BakaBT
+# still wins on indexer priority.
+#
+# Good enough (all profiles): until_score 50 with until_quality 1080p. A file at 1080p scoring 50+ (a Blu-ray, a
+# freeleech/public release or a known-good group) is final: Sonarr/Radarr don't replace it on their own. Below 50 they
+# still upgrade once to something better. A better release can always be grabbed by hand (the MCP's list_releases).
+# Repacks and v2s still replace their own release (that is a revision, not a score upgrade).
 
 sonarr:
   sonarr:
@@ -34,7 +42,7 @@ sonarr:
         name: Standard
         reset_unmatched_scores:
           enabled: true
-        upgrade: { allowed: true, until_quality: 1080p }
+        upgrade: { allowed: true, until_quality: 1080p, until_score: 50 }
         qualities:
           - name: 2160p
             qualities: [WEBDL-2160p, WEBRip-2160p, Bluray-2160p, HDTV-2160p]
@@ -49,7 +57,7 @@ sonarr:
           enabled: true
           except:
             - "Anime: Foreign dub (blocked)"
-        upgrade: { allowed: true, until_quality: 1080p }
+        upgrade: { allowed: true, until_quality: 1080p, until_score: 50 }
         qualities:
           - name: 2160p
             qualities: [WEBDL-2160p, WEBRip-2160p, Bluray-2160p, HDTV-2160p]
@@ -65,6 +73,10 @@ sonarr:
           - trash_id: 20e0fc959f1f1704bed501f23bdae76f
       - trash_ids: [homeserver-bluray-source]
         score: 50
+        assign_scores_to:
+          - trash_id: 20e0fc959f1f1704bed501f23bdae76f
+      - trash_ids: [homeserver-freeleech]
+        score: 100
         assign_scores_to:
           - trash_id: 20e0fc959f1f1704bed501f23bdae76f
 
@@ -84,7 +96,7 @@ radarr:
         name: Standard
         reset_unmatched_scores:
           enabled: true
-        upgrade: { allowed: true, until_quality: 1080p }
+        upgrade: { allowed: true, until_quality: 1080p, until_score: 50 }
         qualities:
           - name: 2160p
             qualities: [WEBDL-2160p, WEBRip-2160p, Bluray-2160p, HDTV-2160p]
@@ -99,7 +111,7 @@ radarr:
           enabled: true
           except:
             - "Anime: Foreign dub (blocked)"
-        upgrade: { allowed: true, until_quality: 1080p }
+        upgrade: { allowed: true, until_quality: 1080p, until_score: 50 }
         qualities:
           - name: 2160p
             qualities: [WEBDL-2160p, WEBRip-2160p, Bluray-2160p, HDTV-2160p]
@@ -115,5 +127,9 @@ radarr:
           - trash_id: 722b624f9af1e492284c4bc842153a38
       - trash_ids: [homeserver-bluray-source]
         score: 50
+        assign_scores_to:
+          - trash_id: 722b624f9af1e492284c4bc842153a38
+      - trash_ids: [homeserver-freeleech]
+        score: 100
         assign_scores_to:
           - trash_id: 722b624f9af1e492284c4bc842153a38

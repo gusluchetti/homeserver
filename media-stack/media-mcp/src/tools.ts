@@ -10,7 +10,7 @@ import type { Database } from "bun:sqlite";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { profileFit, releaseOptions, summarizeReleases, type RadarrClient, type SeriesInfo, type ReleaseKey, type SonarrClient, type QueueItem } from "./clients/arr.js";
+import { flagScore, profileFit, releaseOptions, summarizeReleases, type RadarrClient, type SeriesInfo, type ReleaseKey, type SonarrClient, type QueueItem } from "./clients/arr.js";
 import type { HomestatsClient } from "./clients/homestats.js";
 import { HttpError } from "./clients/http.js";
 import type { JellyfinClient } from "./clients/jellyfin.js";
@@ -311,14 +311,17 @@ async function quickSeasonSearch(deps: Deps, s: SeriesInfo, season: number): Pro
     if (!p || p.seriesId !== s.id) return;
     const eps = p.episodes.filter((e) => e.season === season).map((e) => e.episode);
     if (!eps.length) return;
-    const rejections = rules ? profileFit(p, rules) : [];
+    // The parser can't see indexer flags (freeleech): add what flag-only custom formats score for this release.
+    const flag = rules ? flagScore(c.indexerFlags, rules) : { score: 0, names: [] };
+    const scored = flag.score ? { ...p, score: p.score + flag.score, customFormats: [...p.customFormats, ...flag.names] } : p;
+    const rejections = rules ? profileFit(scored, rules) : [];
     out.push({
       guid: c.guid, indexerId: c.indexerId, title: c.title, size: c.size, seeders: c.seeders, leechers: c.leechers, age: c.ageDays ?? undefined, indexer: c.indexer,
-      releaseGroup: p.group, quality: { quality: { name: p.quality } }, languages: p.languages.map((n) => ({ name: n })), customFormats: p.customFormats.map((n) => ({ name: n })),
-      customFormatScore: p.score, fullSeason: p.fullSeason, seasonNumber: season, episodeNumbers: p.fullSeason ? [] : eps,
+      releaseGroup: p.group, quality: { quality: { name: p.quality } }, languages: p.languages.map((n) => ({ name: n })), customFormats: scored.customFormats.map((n) => ({ name: n })),
+      customFormatScore: scored.score, fullSeason: p.fullSeason, seasonNumber: season, episodeNumbers: p.fullSeason ? [] : eps,
       approved: !rejections.length, rejected: rejections.length > 0, rejections, resolution: p.resolution,
       ...(readAs[i] ? { note: "No season in the name: read as the whole season." } : {}),
-      push: { title: readAs[i] ?? c.title, magnetUrl: c.magnetUrl, downloadUrl: c.downloadUrl, publishDate: c.publishDate, size: c.size, seeders: c.seeders, indexer: c.indexer, seriesId: s.id },
+      push: { title: readAs[i] ?? c.title, magnetUrl: c.magnetUrl, downloadUrl: c.downloadUrl, publishDate: c.publishDate, size: c.size, seeders: c.seeders, indexer: c.indexer, seriesId: s.id, indexerFlags: c.indexerFlags },
     });
   });
   // Like Sonarr for a season search: season packs first, then custom format score, resolution, seeders.

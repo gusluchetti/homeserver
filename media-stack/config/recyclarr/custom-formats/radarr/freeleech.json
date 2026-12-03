@@ -1,0 +1,8 @@
+{
+  "trash_id": "homeserver-freeleech",
+  "name": "Freeleech",
+  "includeCustomFormatWhenRenaming": false,
+  "specifications": [
+    { "name": "Freeleech", "implementation": "IndexerFlagSpecification", "negate": false, "required": false, "fields": { "value": 1 } }
+  ]
+}
