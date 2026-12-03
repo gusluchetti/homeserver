@@ -12,6 +12,8 @@
 # 100 points, so any group it hasn't listed (most private-tracker encodes, e.g. BakaBT's) scored 0 and was refused.
 # Here the negatives are the gate (LQ groups, dubs only, foreign dubs: -10000) and the tiers only a bonus:
 # min_format_score 0 accepts an unlisted release, ranked below tiered ones. Ties go to indexer priority (BakaBT first).
+# House rule on top (config/recyclarr/custom-formats/): Bluray Source +50 in the anime profiles, so an unlisted group's
+# Blu-ray beats a WEB rip that only has a streaming-service tag (NF is +4); small enough never to jump a tier (100 apart).
 
 sonarr:
   sonarr:
@@ -61,6 +63,10 @@ sonarr:
         assign_scores_to:
           - trash_id: 72dae194fc92bf828f32cde7744e51a1
           - trash_id: 20e0fc959f1f1704bed501f23bdae76f
+      - trash_ids: [homeserver-bluray-source]
+        score: 50
+        assign_scores_to:
+          - trash_id: 20e0fc959f1f1704bed501f23bdae76f
 
 radarr:
   radarr:
@@ -106,4 +112,8 @@ radarr:
         score: -10000
         assign_scores_to:
           - trash_id: d1d67249d3890e49bc12e275d989a7e9
+          - trash_id: 722b624f9af1e492284c4bc842153a38
+      - trash_ids: [homeserver-bluray-source]
+        score: 50
+        assign_scores_to:
           - trash_id: 722b624f9af1e492284c4bc842153a38

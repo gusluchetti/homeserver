@@ -1,0 +1,9 @@
+{
+  "trash_id": "homeserver-bluray-source",
+  "name": "Bluray Source",
+  "includeCustomFormatWhenRenaming": false,
+  "specifications": [
+    { "name": "Bluray", "implementation": "SourceSpecification", "negate": false, "required": false, "fields": { "value": 6 } },
+    { "name": "Bluray Remux", "implementation": "SourceSpecification", "negate": false, "required": false, "fields": { "value": 7 } }
+  ]
+}

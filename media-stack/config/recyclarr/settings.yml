@@ -5,3 +5,14 @@ server:
     cron: "0 3 * * *"   # daily sync at 03:00 (TZ from compose)
   logging:
     format: text
+
+# Our own custom formats, next to TRaSH's (the guides are the framework, these are the house rules).
+resource_providers:
+  - name: homeserver-sonarr-cfs
+    type: custom-formats
+    path: /config/custom-formats/sonarr
+    service: sonarr
+  - name: homeserver-radarr-cfs
+    type: custom-formats
+    path: /config/custom-formats/radarr
+    service: radarr
