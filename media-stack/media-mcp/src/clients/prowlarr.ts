@@ -28,8 +28,20 @@ export function sonarrFlags(flags: unknown): number {
 }
 
 /**
- * Read-only Prowlarr searches. Music: releases under an artist's former name. TV: the quick release search
- * (one query to every indexer, a few seconds, instead of Sonarr's per-episode anime searches).
+ * A release's links as Sonarr/Radarr/Lidarr's push expects them. Prowlarr puts its own proxied download link
+ * (http://prowlarr/…/download) in magnetUrl for indexers that hand out magnets; pushed as a magnet link it is refused
+ * ("Magnet links must start with 'magnet:'"), so only a real magnet stays a magnet and anything else is a download link.
+ */
+export function torrentLinks(x: { magnetUrl?: unknown; downloadUrl?: unknown }): { magnetUrl: string | null; downloadUrl: string | null } {
+  const m = typeof x.magnetUrl === "string" && x.magnetUrl ? x.magnetUrl : null;
+  const d = typeof x.downloadUrl === "string" && x.downloadUrl ? x.downloadUrl : null;
+  const magnet = m?.startsWith("magnet:") ? m : null;
+  return { magnetUrl: magnet, downloadUrl: d ?? (magnet ? null : m) };
+}
+
+/**
+ * Read-only Prowlarr searches. Music: releases under an artist's former name. TV: the release search behind
+ * list_releases (a few text queries per indexer, instead of Sonarr's per-episode anime searches).
  */
 export class ProwlarrClient extends JsonClient {
   constructor(opts: ClientOptions) {
@@ -43,15 +55,20 @@ export class ProwlarrClient extends JsonClient {
       seeders: Number(x.seeders ?? 0),
       size: Number(x.size ?? 0),
       indexer: String(x.indexer ?? ""),
-      magnetUrl: x.magnetUrl ?? null,
-      downloadUrl: x.downloadUrl ?? null,
+      ...torrentLinks(x),
       publishDate: x.publishDate ?? null,
     }));
   }
 
-  /** One free-text query in TV + anime categories. Links stay server-side (Prowlarr download links carry its API key). Prowlarr answers when its slowest indexer does; private trackers queue queries (BakaBT: one every 2 s), hence the margin under the 45 s an MCP call may take. */
-  async searchTv(query: string, timeoutMs = 35_000): Promise<TvRelease[]> {
-    const r = (await this.request<any[]>("GET", "/api/v1/search?categories=5000&categories=5070", { query, type: "search", limit: 100 }, undefined, timeoutMs)) ?? [];
+  /** Enabled torrent indexers. A search asks each one on its own: Prowlarr answers a query when its slowest indexer does, so one slow indexer would otherwise cost every result. */
+  async torrentIndexers(): Promise<{ id: number; name: string }[]> {
+    const r = (await this.request<any[]>("GET", "/api/v1/indexer")) ?? [];
+    return r.filter((x) => x?.enable && x.protocol === "torrent").map((x) => ({ id: Number(x.id), name: String(x.name ?? "") }));
+  }
+
+  /** One free-text query in TV + anime categories, on one indexer or (no indexerId) all of them. Links stay server-side (Prowlarr download links carry its API key). */
+  async searchTv(query: string, timeoutMs: number, indexerId?: number): Promise<TvRelease[]> {
+    const r = (await this.request<any[]>("GET", "/api/v1/search?categories=5000&categories=5070", { query, type: "search", limit: 100, indexerIds: indexerId }, undefined, timeoutMs)) ?? [];
     return r
       .filter((x) => x?.protocol === "torrent" && (x.magnetUrl || x.downloadUrl))
       .map((x) => ({
@@ -62,8 +79,7 @@ export class ProwlarrClient extends JsonClient {
         leechers: x.leechers ?? null,
         size: Number(x.size ?? 0),
         indexer: String(x.indexer ?? ""),
-        magnetUrl: x.magnetUrl ?? null,
-        downloadUrl: x.downloadUrl ?? null,
+        ...torrentLinks(x),
         publishDate: x.publishDate ?? null,
         ageDays: x.age !== undefined ? Number(x.age) : null,
         indexerFlags: sonarrFlags(x.indexerFlags),

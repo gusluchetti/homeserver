@@ -6,9 +6,9 @@ import { RadarrClient, SonarrClient } from "../src/clients/arr.js";
 import { HomestatsClient } from "../src/clients/homestats.js";
 import { JellyfinClient } from "../src/clients/jellyfin.js";
 import { LidarrClient } from "../src/clients/lidarr.js";
-import { ProwlarrClient, sonarrFlags } from "../src/clients/prowlarr.js";
+import { ProwlarrClient, sonarrFlags, torrentLinks } from "../src/clients/prowlarr.js";
 import { openDb } from "../src/db.js";
-import { registerTools, seasonlessName, type Deps } from "../src/tools.js";
+import { registerTools, seasonQueries, seasonlessName, type Deps } from "../src/tools.js";
 import { fx, mockFetch, type Call } from "./helpers.js";
 
 type Routes = Record<string, any>;
@@ -668,14 +668,16 @@ describe("why_stuck", () => {
           { seasonNumber: 2, episodeNumber: 1, monitored: true, hasFile: false, airDateUtc: "2027-01-01T00:00:00Z" },
         ],
         "GET /api/v3/history/series": [],
-        "GET /api/v3/release": [{ title: "Monster.S01.1080p", approved: true, rejected: false, rejections: [], seeders: 12, indexer: "Nyaa.si", quality: { quality: { name: "Bluray-1080p" } } }],
+        "GET /api/v3/parse": { series: { id: 49 }, parsedEpisodeInfo: { fullSeason: true, seasonNumber: 1, quality: { quality: { name: "Bluray-1080p", resolution: 1080 } } }, episodes: [{ seasonNumber: 1, episodeNumber: 2 }] },
       },
+      prowlarr: { "GET /api/v1/search": [{ guid: "g1", indexerId: 2, title: "Monster.S01.1080p", seeders: 12, size: 5e9, indexer: "Nyaa.si", protocol: "torrent", magnetUrl: "magnet:?xt=1" }] },
     });
     const { call } = await connect(deps);
     const r = await call("why_stuck", { query: "Monster" });
     expect(r.summary).toContain("1 aired episode(s) missing, starting at S1E2.");
     expect(r.summary).toContain("Suggest retry_search.");
-    expect(sonarrF.calls.find((c) => c.path === "/api/v3/release")?.query).toMatchObject({ seasonNumber: "1" });
+    expect(r.data.releases).toMatchObject({ season: 1, total: 1, approved: 1 });
+    expect(sonarrF.calls.some((c) => c.path === "/api/v3/release")).toBe(false);
   });
 });
 
@@ -741,12 +743,14 @@ describe("renamed artists", () => {
       "GET /api/v1/search": [{ title: "Kanye West - Graduation (Japanese Edition - 2007) [Lossless/FLAC", seeders: 14, size: 396e6, indexer: "The Pirate Bay", magnetUrl: "magnet:?xt=1" }],
     });
     const { LidarrClient } = await import("../src/clients/lidarr.js");
+    let lidarrGrabbed = false;
     const lidarrF = mockFetch({
       "GET /api/v1/album": [{ id: 65, artistId: 9, foreignAlbumId: "f3a1c1a2-0000-4000-8000-000000000000", title: "Graduation", monitored: false, artist: { artistName: "Ye" }, statistics: { trackFileCount: 0, totalTrackCount: 15 } }],
       "GET /api/v1/artist/9": { id: 9, artistName: "Ye", disambiguation: "formerly Kanye West", monitored: true, monitorNewItems: "none" },
       "PUT /api/v1/album/monitor": {},
       "POST /api/v1/command": {},
-      "POST /api/v1/release/push": [{ approved: true }],
+      "POST /api/v1/release/push": () => ((lidarrGrabbed = true), [{ approved: true }]),
+      "GET /api/v1/history/artist": () => (lidarrGrabbed ? [{ id: 5, eventType: "grabbed", sourceTitle: "Kanye West - Graduation (Japanese Edition - 2007) [Lossless/FLAC" }] : []),
     });
     deps.lidarr = new LidarrClient({ baseUrl: "http://x", apiKey: "k", fetch: lidarrF }, new ProwlarrClient({ baseUrl: "http://p", apiKey: "k", fetch: prowlarrF }));
     const { call } = await connect(deps);
@@ -772,52 +776,63 @@ const RELEASES = [
 ];
 
 describe("release picking", () => {
-  const releaseRoutes = (extra: Routes = {}) => ({ "GET /api/v3/series": MONSTER_SERIES, "GET /api/v3/release": RELEASES, "POST /api/v3/release": {}, ...extra });
+  // Movies use Radarr's own search and cache; series use the Prowlarr search (see below).
+  const MOVIE = [{ id: 5, tmdbId: 261392, title: "American Ultra", monitored: true, hasFile: false }];
+  const movieRel = (title: string, extra: Record<string, unknown> = {}) => {
+    const { fullSeason: _f, seasonNumber: _s, episodeNumbers: _e, ...r } = rel(title, extra) as any;
+    return r;
+  };
+  const MOVIE_RELEASES = [
+    movieRel("American.Ultra.2015.BD.1080p-Grp"),
+    movieRel("American.Ultra.2015.720p.DUB", { approved: false, rejected: true, rejections: [{ reason: "x", message: "Language Portuguese is not wanted" }], customFormatScore: -10000 }),
+    movieRel("American.Ultra.2015.WEB.1080p-Other", { releaseGroup: "Other", seeders: 3 }),
+  ];
+  const movieRoutes = (extra: Routes = {}) => ({ "GET /api/v3/movie": MOVIE, "GET /api/v3/release": MOVIE_RELEASES, "POST /api/v3/release": {}, ...extra });
 
-  test("list_releases shows accepted releases with details, in Sonarr's order", async () => {
-    const { deps, sonarrF } = setup({ sonarr: releaseRoutes() });
+  test("list_releases shows accepted releases with details, in Radarr's order", async () => {
+    const { deps, radarrF } = setup({ radarr: movieRoutes() });
     const { call } = await connect(deps);
-    const r = await call("list_releases", { tmdbId: 30981, type: "tv", deep: true, season: 1 });
+    const r = await call("list_releases", { tmdbId: 261392, type: "movie" });
     expect(r.summary).toContain("3 release(s) found, 2 accepted");
-    expect(r.data.releases.map((x: any) => [x.n, x.title])).toEqual([[1, "Monster.S01.BD.1080p-Vodes"], [2, "Monster.S01E02.1080p-Other"]]);
-    expect(r.data.releases[0]).toMatchObject({ quality: "Bluray-1080p", sizeGb: 17.5, seeders: 100, ageDays: 816, group: "Vodes", languages: ["Japanese"], customFormats: ["Anime BD Tier 02"], score: 1300, fullSeason: true });
-    expect(r.data.releases[1]).toMatchObject({ fullSeason: false, episodes: [2] });
-    expect(sonarrF.calls.find((c) => c.path === "/api/v3/release")?.query).toMatchObject({ seriesId: "49", seasonNumber: "1" });
+    expect(r.data.releases.map((x: any) => [x.n, x.title])).toEqual([[1, "American.Ultra.2015.BD.1080p-Grp"], [2, "American.Ultra.2015.WEB.1080p-Other"]]);
+    expect(r.data.releases[0]).toMatchObject({ quality: "Bluray-1080p", sizeGb: 17.5, seeders: 100, ageDays: 816, group: "Vodes", languages: ["Japanese"], customFormats: ["Anime BD Tier 02"], score: 1300 });
+    expect(r.data.releases[0].fullSeason).toBeUndefined();
+    expect(radarrF.calls.find((c) => c.path === "/api/v3/release")?.query).toMatchObject({ movieId: "5" });
   });
 
   test("grab_release sends the picked release and counts toward the limit", async () => {
-    const { deps, sonarrF } = setup({ sonarr: releaseRoutes() });
+    const { deps, radarrF } = setup({ radarr: movieRoutes() });
     const { call } = await connect(deps);
-    await call("list_releases", { tmdbId: 30981, type: "tv", deep: true, season: 1 });
-    const g = await call("grab_release", { tmdbId: 30981, type: "tv", n: 2 });
-    expect(g.summary).toContain('Sent "Monster.S01E02.1080p-Other"');
+    await call("list_releases", { tmdbId: 261392, type: "movie" });
+    const g = await call("grab_release", { tmdbId: 261392, type: "movie", n: 2 });
+    expect(g.summary).toContain('Sent "American.Ultra.2015.WEB.1080p-Other"');
     expect(g.data.usedToday).toBe(1);
-    expect(sonarrF.calls.find((c) => c.method === "POST" && c.path === "/api/v3/release")?.body).toEqual({ guid: "guid-Monster.S01E02.1080p-Other", indexerId: 6 });
+    expect(radarrF.calls.find((c) => c.method === "POST" && c.path === "/api/v3/release")?.body).toEqual({ guid: "guid-American.Ultra.2015.WEB.1080p-Other", indexerId: 6 });
     // The list is used up once something is grabbed.
-    expect((await call("grab_release", { tmdbId: 30981, type: "tv", n: 1 })).data.error).toBe("no_list");
+    expect((await call("grab_release", { tmdbId: 261392, type: "movie", n: 1 })).data.error).toBe("no_list");
   });
 
-  test("grab_release needs allowRejected for a release the profile rejects", async () => {
-    const { deps, sonarrF } = setup({ sonarr: releaseRoutes() });
+  test("grab_release needs allowRejected for a movie release the profile rejects", async () => {
+    const { deps, radarrF } = setup({ radarr: movieRoutes() });
     const { call } = await connect(deps);
-    const l = await call("list_releases", { tmdbId: 30981, type: "tv", deep: true, season: 1, includeRejected: true });
+    const l = await call("list_releases", { tmdbId: 261392, type: "movie", includeRejected: true });
     expect(l.data.releases.at(-1)).toMatchObject({ n: 3, approved: false, rejections: ["Language Portuguese is not wanted"] });
-    expect((await call("grab_release", { tmdbId: 30981, type: "tv", n: 3 })).data.error).toBe("rejected");
-    expect(sonarrF.calls.some((c) => c.method === "POST")).toBe(false);
-    expect((await call("grab_release", { tmdbId: 30981, type: "tv", n: 3, allowRejected: true })).isError).toBe(false);
+    expect((await call("grab_release", { tmdbId: 261392, type: "movie", n: 3 })).data.error).toBe("rejected");
+    expect(radarrF.calls.some((c) => c.method === "POST")).toBe(false);
+    expect((await call("grab_release", { tmdbId: 261392, type: "movie", n: 3, allowRejected: true })).isError).toBe(false);
   });
 
-  test("grab_release refuses without a list, after expiry, past the end, and when Sonarr's cache dropped it", async () => {
+  test("grab_release refuses without a list, after expiry, past the end, and when Radarr's cache dropped it", async () => {
     let now = NOW;
-    const { deps } = setup({ sonarr: releaseRoutes({ "POST /api/v3/release": new Response("", { status: 404 }) }), now: () => now });
+    const { deps } = setup({ radarr: movieRoutes({ "POST /api/v3/release": new Response("", { status: 404 }) }), now: () => now });
     const { call } = await connect(deps);
-    expect((await call("grab_release", { tmdbId: 30981, type: "tv", n: 1 })).data.error).toBe("no_list");
-    await call("list_releases", { tmdbId: 30981, type: "tv", deep: true, season: 1 });
-    expect((await call("grab_release", { tmdbId: 30981, type: "tv", n: 9 })).data.error).toBe("bad_n");
-    expect((await call("grab_release", { tmdbId: 30981, type: "tv", n: 1 })).data.error).toBe("expired");
-    await call("list_releases", { tmdbId: 30981, type: "tv", deep: true, season: 1 });
+    expect((await call("grab_release", { tmdbId: 261392, type: "movie", n: 1 })).data.error).toBe("no_list");
+    await call("list_releases", { tmdbId: 261392, type: "movie" });
+    expect((await call("grab_release", { tmdbId: 261392, type: "movie", n: 9 })).data.error).toBe("bad_n");
+    expect((await call("grab_release", { tmdbId: 261392, type: "movie", n: 1 })).data.error).toBe("expired");
+    await call("list_releases", { tmdbId: 261392, type: "movie" });
     now = new Date(NOW.getTime() + 26 * 60 * 1000);
-    expect((await call("grab_release", { tmdbId: 30981, type: "tv", n: 1 })).data.error).toBe("no_list");
+    expect((await call("grab_release", { tmdbId: 261392, type: "movie", n: 1 })).data.error).toBe("no_list");
   });
 
   test("list_releases refuses titles that are not in Sonarr yet", async () => {
@@ -868,13 +883,13 @@ const todays = (db: any): number =>
   (db.query("SELECT COUNT(*) AS n FROM audit WHERE tool IN ('request_media','request_album','grab_release') AND status = 'ok' AND COALESCE(json_extract(args_json, '$.pickRelease'), 0) = 0").get() as { n: number }).n;
 
 describe("slow release searches", () => {
-  test("list_releases answers pending, keeps searching, and the next call gets the result", async () => {
+  test("a Radarr search past the budget answers pending, keeps searching, and the next call gets the result", async () => {
     let release!: (v: unknown) => void;
     const gate = new Promise((r) => (release = r));
     let searches = 0;
     const { deps } = setup({
-      sonarr: {
-        "GET /api/v3/series": MONSTER_SERIES,
+      radarr: {
+        "GET /api/v3/movie": [{ id: 5, tmdbId: 261392, title: "American Ultra", monitored: true }],
         "GET /api/v3/release": async () => {
           searches++;
           await gate;
@@ -884,11 +899,11 @@ describe("slow release searches", () => {
     });
     deps.releaseWaitMs = 20;
     const { call } = await connect(deps);
-    const first = await call("list_releases", { tmdbId: 30981, type: "tv", deep: true, season: 1 });
+    const first = await call("list_releases", { tmdbId: 261392, type: "movie" });
     expect(first.data.pending).toBe(true);
     expect(first.summary).toContain("call list_releases again");
     release(undefined);
-    const second = await call("list_releases", { tmdbId: 30981, type: "tv", deep: true, season: 1 });
+    const second = await call("list_releases", { tmdbId: 261392, type: "movie" });
     expect(second.data.releases).toHaveLength(2);
     expect(searches).toBe(1);
   });
@@ -901,15 +916,15 @@ describe("release list", () => {
       rel("Monster S01 (BD 1080p) [Dual Audio] [Vodes]", { indexer: "LimeTorrents (Prowlarr)", seeders: 33, guid: "g2" }),
       rel("Monster S01 1080p WEB", { size: 9_000_000_000 }),
     ];
-    const { deps } = setup({ sonarr: { "GET /api/v3/series": MONSTER_SERIES, "GET /api/v3/release": list } });
+    const { deps } = setup({ radarr: { "GET /api/v3/movie": [{ id: 5, tmdbId: 261392, title: "American Ultra" }], "GET /api/v3/release": list } });
     const { call } = await connect(deps);
-    const r = await call("list_releases", { tmdbId: 30981, type: "tv", deep: true, season: 1 });
+    const r = await call("list_releases", { tmdbId: 261392, type: "movie" });
     expect(r.data.releases.map((x: any) => x.title)).toEqual(["[Vodes] Monster S01 (BD 1080p) [Dual-Audio]", "Monster S01 1080p WEB"]);
     expect(r.data.releases[0].alsoOn).toEqual(["LimeTorrents (Prowlarr) (33 seeders)"]);
   });
 });
 
-describe("quick release search (series default)", () => {
+describe("series release search", () => {
   const pr = (title: string, seeders: number, extra: Record<string, unknown> = {}) => ({
     guid: `g-${title}`, indexerId: 2, title, seeders, leechers: 1, size: 5_000_000_000, indexer: "Nyaa.si", protocol: "torrent", magnetUrl: `magnet:?xt=${seeders}`, downloadUrl: "http://prowlarr/dl?apikey=SECRET", publishDate: "2025-01-01T00:00:00Z", age: 30, ...extra,
   });
@@ -919,13 +934,25 @@ describe("quick release search (series default)", () => {
     "[Sub] Monster - 05 (720p)": { series: { id: 49 }, parsedEpisodeInfo: { fullSeason: false, quality: { quality: { name: "WEBDL-720p", resolution: 720 } } }, episodes: [{ seasonNumber: 1, episodeNumber: 5 }], customFormatScore: 200, customFormats: [], languages: [{ name: "Japanese" }] },
     "Monster Hunter Stories 01": { series: { id: 99 }, parsedEpisodeInfo: {}, episodes: [{ seasonNumber: 1, episodeNumber: 1 }] },
   };
-  const routes = (push: unknown = [{ approved: true, rejections: [] }]) => ({
+  /** Sonarr's push and the series history it writes: an approved push shows up as a "grabbed" event unless `sends` is false. */
+  const pushAndHistory = (push: any[], sends = true) => {
+    const history: any[] = [];
+    return {
+      "POST /api/v3/release/push": (_u: URL, init?: RequestInit) => {
+        if (push[0]?.approved && sends) history.push({ id: history.length + 1, eventType: "grabbed", sourceTitle: JSON.parse(String(init!.body)).title });
+        return push;
+      },
+      "GET /api/v3/history/series": () => [{ id: 99, eventType: "grabbed", sourceTitle: "something older" }, ...history],
+    };
+  };
+  const routes = (push: any[] = [{ approved: true, rejections: [] }], sends = true) => ({
     prowlarr: { "GET /api/v1/search": (u: URL) => (u.searchParams.get("query")!.endsWith("S01") ? [pr("[Grp] Monster S01 (BD 1080p)", 50)] : [pr("[Grp] Monster S01 (BD 1080p)", 50), pr("[Dub] Monster S01 (1080p)", 90), pr("[Sub] Monster - 05 (720p)", 300), pr("Monster Hunter Stories 01", 999)]) },
     sonarr: {
-      "GET /api/v3/series": [{ ...MONSTER_SERIES[0], qualityProfileId: 8 }],
+      // Two seasons, so "Monster S01" is searched too.
+      "GET /api/v3/series": [{ ...MONSTER_SERIES[0], qualityProfileId: 8, seasons: [...MONSTER_SERIES[0]!.seasons, { seasonNumber: 2, monitored: false, statistics: { episodeFileCount: 0, totalEpisodeCount: 10 } }] }],
       "GET /api/v3/parse": (u: URL) => PARSE[u.searchParams.get("title")!] ?? {},
       "GET /api/v3/qualityprofile/8": { minFormatScore: 100, items: [{ allowed: true, quality: { name: "Bluray-1080p" } }, { allowed: true, name: "WEB 1080p", items: [{ quality: { name: "WEBDL-1080p" } }] }, { allowed: false, name: "WEB 720p", items: [{ quality: { name: "WEBDL-720p" } }] }] },
-      "POST /api/v3/release/push": push,
+      ...pushAndHistory(push, sends),
     },
   });
 
@@ -935,7 +962,6 @@ describe("quick release search (series default)", () => {
     const r = await call("list_releases", { tmdbId: 30981, type: "tv", season: 1, includeRejected: true });
     expect(prowlarrF.calls.map((c) => c.query.query).sort()).toEqual(["Monster", "Monster S01"]);
     expect(sonarrF.calls.some((c) => c.path === "/api/v3/release")).toBe(false);
-    expect(r.data.search).toBe("quick");
     expect(r.data.releases.map((x: any) => [x.title, x.approved])).toEqual([
       ["[Grp] Monster S01 (BD 1080p)", true],
       ["[Dub] Monster S01 (1080p)", false],
@@ -944,7 +970,6 @@ describe("quick release search (series default)", () => {
     expect(r.data.releases[1].rejections).toEqual(["Custom Formats score -10000 is below the profile minimum 100"]);
     expect(r.data.releases[2]).toMatchObject({ fullSeason: false, episodes: [5], rejections: ["WEBDL-720p is not wanted in profile"] });
     expect(r.text).not.toContain("SECRET");
-    expect(r.summary).toContain("deep=true");
   });
 
   test("grab pushes the release to Sonarr, which checks it", async () => {
@@ -961,14 +986,17 @@ describe("quick release search (series default)", () => {
     const big = pr("Monster (BD 1080p) [Fussoir]", 192, { size: 36e9 });
     const special = pr("Monster: Special (BD 1080p) [Grp]", 22, { size: 1.2e9 });
     r0.prowlarr["GET /api/v1/search"] = () => [big, special, pr("Monster Hunter (BD 1080p) [X]", 5, { size: 40e9 })];
+    (r0.sonarr as any)["GET /api/v3/series"] = [{ ...MONSTER_SERIES[0], qualityProfileId: 8 }]; // one season: batches without a season are it
     const parse = r0.sonarr["GET /api/v3/parse"];
     r0.sonarr["GET /api/v3/parse"] = (u: URL) =>
       u.searchParams.get("title") === "Monster S01 (BD 1080p) [Fussoir]"
         ? { series: { id: 49 }, parsedEpisodeInfo: { fullSeason: true, seasonNumber: 1, releaseGroup: "Fussoir", quality: { quality: { name: "Bluray-1080p", resolution: 1080 } } }, episodes: [{ seasonNumber: 1, episodeNumber: 1 }], customFormatScore: 100, customFormats: [] }
         : parse(u);
-    const { deps, sonarrF } = setup(r0);
+    const { deps, sonarrF, prowlarrF } = setup(r0);
     const { call } = await connect(deps);
     const r = await call("list_releases", { tmdbId: 30981, type: "tv", season: 1, includeRejected: true });
+    // One season: the plain name covers it, no "Monster S01" query.
+    expect(prowlarrF.calls.filter((c) => c.path === "/api/v1/search").map((c) => c.query.query)).toEqual(["Monster"]);
     expect(r.data.releases.map((x: any) => x.title)).toEqual(["Monster (BD 1080p) [Fussoir]"]);
     expect(r.data.releases[0]).toMatchObject({ quality: "Bluray-1080p", group: "Fussoir", fullSeason: true, approved: true, note: expect.stringContaining("whole season") });
     // Too small for 74 episodes: never re-read.
@@ -1023,9 +1051,118 @@ describe("quick release search (series default)", () => {
     const { deps } = setup(r0);
     const { call } = await connect(deps);
     const r = await call("list_releases", { tmdbId: 30981, type: "tv", season: 1 });
-    expect(r.data.incomplete).toBe(true);
+    expect(r.data).toMatchObject({ incomplete: true, partial: ["Prowlarr"] });
     expect(r.data.releases.map((x: any) => x.title)).toEqual(["[Grp] Monster S01 (BD 1080p)"]);
     expect(r.summary).toContain("may be incomplete");
+  });
+
+  test("each indexer is asked on its own: a slow one costs only its own results, and is named", async () => {
+    const r0 = routes();
+    (r0.prowlarr as any)["GET /api/v1/indexer"] = [
+      { id: 1, name: "BakaBT", enable: true, protocol: "torrent" },
+      { id: 2, name: "Nyaa.si", enable: true, protocol: "torrent" },
+      { id: 3, name: "Usenet Thing", enable: true, protocol: "usenet" },
+      { id: 4, name: "Off", enable: false, protocol: "torrent" },
+    ];
+    r0.prowlarr["GET /api/v1/search"] = (u: URL) => {
+      if (u.searchParams.get("indexerIds") === "1") throw new DOMException("slow", "TimeoutError");
+      if (u.searchParams.get("indexerIds") === "2" && u.searchParams.get("query") === "Monster S01") throw new DOMException("slow", "TimeoutError");
+      return [pr("[Grp] Monster S01 (BD 1080p)", 50)];
+    };
+    const { deps, prowlarrF } = setup(r0);
+    const { call } = await connect(deps);
+    const r = await call("list_releases", { tmdbId: 30981, type: "tv", season: 1 });
+    const asked = prowlarrF.calls.filter((c) => c.path === "/api/v1/search").map((c) => `${c.query.indexerIds}:${c.query.query}`).sort();
+    expect(asked).toEqual(["1:Monster", "1:Monster S01", "2:Monster", "2:Monster S01"]);
+    expect(r.data.releases.map((x: any) => x.title)).toEqual(["[Grp] Monster S01 (BD 1080p)"]);
+    expect(r.data).toMatchObject({ incomplete: true, missed: ["BakaBT"], partial: ["Nyaa.si"] });
+    expect(r.summary).toContain("No answer in time from BakaBT. Some searches on Nyaa.si ran out of time.");
+  });
+
+  test("indexer queries get what is left of the 20 s budget, minus time to parse", async () => {
+    const { deps, prowlarrF } = setup(routes());
+    let t = NOW.getTime();
+    deps.now = () => new Date(t);
+    const sonarr = deps.sonarr;
+    const lookup = sonarr.seriesByTmdb.bind(sonarr);
+    sonarr.seriesByTmdb = async (id: number) => ((t += 10_000), lookup(id)); // a slow Sonarr before the search
+    const timeouts: number[] = [];
+    const search = deps.prowlarr.searchTv.bind(deps.prowlarr);
+    deps.prowlarr.searchTv = (q: string, ms: number, ix?: number) => (timeouts.push(ms), search(q, ms, ix));
+    await (await connect(deps)).call("list_releases", { tmdbId: 30981, type: "tv", season: 1 });
+    expect(timeouts.length).toBeGreaterThan(0);
+    for (const ms of timeouts) expect(ms).toBeLessThanOrEqual(20_000 - 10_000 - 3_000);
+    expect(prowlarrF.calls.length).toBeGreaterThan(0);
+  });
+
+  test("every release is parsed, not only the most seeded: an old season's pack is found under a newer season's episodes", async () => {
+    const r0 = routes();
+    const newer = Array.from({ length: 80 }, (_, i) => pr(`[Sub] Monster - ${100 + i} (1080p)`, 500 - i));
+    r0.prowlarr["GET /api/v1/search"] = () => [...newer, pr("[Grp] Monster S01 (BD 1080p)", 7)];
+    const parse = r0.sonarr["GET /api/v3/parse"];
+    r0.sonarr["GET /api/v3/parse"] = (u: URL) =>
+      /- 1\d\d /.test(u.searchParams.get("title")!) ? { series: { id: 49 }, parsedEpisodeInfo: {}, episodes: [{ seasonNumber: 2, episodeNumber: 1 }] } : parse(u);
+    const { deps } = setup(r0);
+    const r = await (await connect(deps)).call("list_releases", { tmdbId: 30981, type: "tv", season: 1 });
+    expect(r.data.releases.map((x: any) => x.title)).toEqual(["[Grp] Monster S01 (BD 1080p)"]);
+  });
+
+  test("a batch numbered by episode that covers the whole season is a season pack", async () => {
+    const r0 = routes();
+    const series = [{ ...MONSTER_SERIES[0], qualityProfileId: 8, seasons: [{ seasonNumber: 1, monitored: true, statistics: { episodeFileCount: 0, totalEpisodeCount: 3 } }] }];
+    r0.sonarr["GET /api/v3/series"] = series;
+    r0.prowlarr["GET /api/v1/search"] = () => [pr("[Grp] Monster (01-03) [1080p] (Batch)", 9), pr("[Grp] Monster (01-02) [1080p]", 99)];
+    r0.sonarr["GET /api/v3/parse"] = (u: URL) => {
+      const n = u.searchParams.get("title")!.includes("01-03") ? 3 : 2;
+      return { series: { id: 49 }, parsedEpisodeInfo: { fullSeason: false, quality: { quality: { name: "Bluray-1080p", resolution: 1080 } } }, episodes: Array.from({ length: n }, (_, i) => ({ seasonNumber: 1, episodeNumber: i + 1 })), customFormatScore: 100 };
+    };
+    const { deps } = setup(r0);
+    const r = await (await connect(deps)).call("list_releases", { tmdbId: 30981, type: "tv", season: 1 });
+    expect(r.data.releases.map((x: any) => [x.title, x.fullSeason, x.episodes])).toEqual([
+      ["[Grp] Monster (01-03) [1080p] (Batch)", true, []],
+      ["[Grp] Monster (01-02) [1080p]", false, [1, 2]],
+    ]);
+  });
+
+  test("the verdict applies Sonarr's size limits (runtime x episodes) and the indexer's minimum seeders", async () => {
+    const r0 = routes();
+    const series = [{ ...MONSTER_SERIES[0], qualityProfileId: 8, runtime: 24, seasons: [{ seasonNumber: 1, monitored: true, statistics: { episodeFileCount: 0, totalEpisodeCount: 2 } }] }];
+    r0.sonarr["GET /api/v3/series"] = series;
+    (r0.sonarr as any)["GET /api/v3/qualitydefinition"] = [{ quality: { name: "Bluray-1080p" }, minSize: 50.4, maxSize: null }, { quality: { name: "WEBDL-1080p" }, minSize: 15, maxSize: 100 }];
+    (r0.sonarr as any)["GET /api/v3/indexer"] = [{ name: "Nyaa.si (Prowlarr)", fields: [{ name: "minimumSeeders", value: 1 }] }];
+    // Bluray-1080p for 2 x 24 min needs 2.4 GB; WEBDL-1080p for the one episode the Dub release covers allows at most 2.3 GB.
+    r0.prowlarr["GET /api/v1/search"] = () => [
+      pr("[Grp] Monster S01 (BD 1080p)", 50, { size: 1.5e9 }),
+      pr("[Dub] Monster S01 (1080p)", 0, { size: 9e9 }),
+    ];
+    const profile = r0.sonarr["GET /api/v3/qualityprofile/8"] as any;
+    r0.sonarr["GET /api/v3/qualityprofile/8"] = { ...profile, minFormatScore: -100000 };
+    const { deps } = setup(r0);
+    const r = await (await connect(deps)).call("list_releases", { tmdbId: 30981, type: "tv", season: 1, includeRejected: true });
+    const byTitle = Object.fromEntries(r.data.releases.map((x: any) => [x.title, x.rejections]));
+    expect(byTitle["[Grp] Monster S01 (BD 1080p)"]).toEqual(["1.4 GB is smaller than minimum allowed 2.4 GB (for 24min)"]);
+    expect(byTitle["[Dub] Monster S01 (1080p)"]).toEqual(["8.4 GB is larger than maximum allowed 2.3 GB (for 24min)", "Not enough seeders: 0. Minimum seeders: 1"]);
+    expect(r.data.accepted).toBe(0);
+  });
+
+  test("seasonQueries: name, name + season when there are several, then other names without (TV)/(year), at most 4", () => {
+    const seasons = [0, 1, 2, 3].map((n) => ({ season: n, downloaded: 0, total: 12, monitored: false }));
+    const s = {
+      title: "JUJUTSU KAISEN",
+      seasons,
+      altTitles: [
+        { title: "Jujutsu Kaisen (TV)", season: 1 },
+        { title: "Jujutsu Kaisen 2nd Season", season: 2 },
+        { title: "Jujutsu Kaisen S2", season: 2 },
+        { title: "Jujutsu Kaisen (2023)", season: 2 },
+        { title: "Jujutsu Kaisen", season: -1 },
+        { title: "Sorcery Fight", season: -1 },
+      ],
+    };
+    expect(seasonQueries(s, 1)).toEqual(["JUJUTSU KAISEN", "JUJUTSU KAISEN S01", "Sorcery Fight"]);
+    expect(seasonQueries(s, 2)).toEqual(["JUJUTSU KAISEN", "JUJUTSU KAISEN S02", "Jujutsu Kaisen 2nd Season", "Jujutsu Kaisen S2"]);
+    const one = [{ season: 1, downloaded: 0, total: 50, monitored: true }];
+    expect(seasonQueries({ title: "Polar Bear's Café", seasons: one, altTitles: [{ title: "Polar Bear Cafe", season: -1 }, { title: "Shirokuma Cafe", season: -1 }] }, 1)).toEqual(["Polar Bear s Café", "Polar Bear Cafe", "Shirokuma Cafe"]);
   });
 
   test("seasonlessName puts the season after the series name, only at the start", () => {
@@ -1043,6 +1180,30 @@ describe("quick release search (series default)", () => {
     // The series' own year is fine; so are codec, resolution and bitrate numbers.
     expect(seasonlessName("Cowboy Bebop (1998) [BD 1080p x264 FLAC]", "Cowboy Bebop", 1, 1998)).toBe("Cowboy Bebop S01 (1998) [BD 1080p x264 FLAC]");
     expect(seasonlessName("Cowboy Bebop 1080p Bluray x265 (4,000kb/s)", "Cowboy Bebop", 1, 1998)).toBe("Cowboy Bebop S01 1080p Bluray x265 (4,000kb/s)");
+  });
+
+  test("a push Sonarr approves but cannot send to qBittorrent is an error, not a success, and not counted", async () => {
+    const { deps, db } = setup(routes([{ approved: true, rejections: [] }], false));
+    const { call } = await connect(deps);
+    await call("list_releases", { tmdbId: 30981, type: "tv", season: 1 });
+    const g = await call("grab_release", { tmdbId: 30981, type: "tv", n: 1 });
+    expect(g.isError).toBe(true);
+    expect(g.data.error).toBe("not_sent");
+    expect(g.summary).toContain("nothing is downloading");
+    expect(todays(db)).toBe(0);
+  });
+
+  test("Prowlarr's proxied link in magnetUrl is pushed as a download link, real magnets stay magnets", async () => {
+    expect(torrentLinks({ magnetUrl: "http://prowlarr:9696/9/download?apikey=K&link=x", downloadUrl: null })).toEqual({ magnetUrl: null, downloadUrl: "http://prowlarr:9696/9/download?apikey=K&link=x" });
+    expect(torrentLinks({ magnetUrl: "magnet:?xt=urn:btih:abc", downloadUrl: "http://prowlarr/dl" })).toEqual({ magnetUrl: "magnet:?xt=urn:btih:abc", downloadUrl: "http://prowlarr/dl" });
+    expect(torrentLinks({ magnetUrl: null, downloadUrl: "http://prowlarr/dl" })).toEqual({ magnetUrl: null, downloadUrl: "http://prowlarr/dl" });
+    const r0 = routes();
+    r0.prowlarr["GET /api/v1/search"] = () => [pr("[Grp] Monster S01 (BD 1080p)", 50, { magnetUrl: "http://prowlarr:9696/9/download?link=x", downloadUrl: null })];
+    const { deps, sonarrF } = setup(r0);
+    const { call } = await connect(deps);
+    await call("list_releases", { tmdbId: 30981, type: "tv", season: 1 });
+    expect((await call("grab_release", { tmdbId: 30981, type: "tv", n: 1 })).summary).toContain("Sent");
+    expect(sonarrF.calls.find((c) => c.path === "/api/v3/release/push")?.body).toMatchObject({ magnetUrl: null, downloadUrl: "http://prowlarr:9696/9/download?link=x" });
   });
 
   test("a push Sonarr rejects is reported and not counted", async () => {

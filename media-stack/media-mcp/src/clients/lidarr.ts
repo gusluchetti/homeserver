@@ -211,6 +211,9 @@ export class LidarrClient extends JsonClient {
     const found = await this.prowlarr.searchMusic(`${former} ${album.title}`).catch(() => []);
     const best = pickRelease(found, String(album.title));
     if (!best) return { formerName: clean(former, 80), pushedRelease: null };
+    // Lidarr answers "approved" even when sending to the download client fails: check its history for the grab.
+    const grabbed = async () => ((await this.request<any[]>("GET", "/api/v1/history/artist", { artistId }).catch(() => [])) ?? []).filter((e) => e.eventType === "grabbed");
+    const before = new Set((await grabbed()).map((e) => e.id));
     const pushed = await this.request<any>("POST", "/api/v1/release/push", undefined, {
       title: best.title,
       magnetUrl: best.magnetUrl,
@@ -222,7 +225,7 @@ export class LidarrClient extends JsonClient {
       indexer: best.indexer,
       albumId: album.id,
     });
-    const ok = (Array.isArray(pushed) ? pushed : [pushed]).some((x) => x?.approved);
+    const ok = (Array.isArray(pushed) ? pushed : [pushed]).some((x) => x?.approved) && (await grabbed()).some((e) => !before.has(e.id) && e.sourceTitle === best.title);
     return { formerName: clean(former, 80), pushedRelease: ok ? clean(best.title, 160) : null };
   }
 

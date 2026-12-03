@@ -10,7 +10,7 @@ import type { Database } from "bun:sqlite";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { flagScore, profileFit, releaseOptions, summarizeReleases, type RadarrClient, type SeriesInfo, type ReleaseKey, type SonarrClient, type QueueItem } from "./clients/arr.js";
+import { flagScore, profileFit, releaseOptions, summarizeReleases, type ParsedRelease, type RadarrClient, type SeriesInfo, type ReleaseKey, type SonarrClient, type QueueItem } from "./clients/arr.js";
 import type { HomestatsClient } from "./clients/homestats.js";
 import { HttpError } from "./clients/http.js";
 import type { JellyfinClient } from "./clients/jellyfin.js";
@@ -30,7 +30,7 @@ export interface Deps {
   dailyRequestLimit: number;
   timezone: string;
   now?: () => Date;
-  /** How long list_releases waits for a live search before answering "still searching" (default 45 s). */
+  /** Tests: how long list_releases waits for Radarr's search before answering "still searching" (default: the rest of the search budget). */
   releaseWaitMs?: number;
 }
 
@@ -228,16 +228,22 @@ const shownByDb = new WeakMap<Database, Shown>();
 const shownFor = (deps: Deps): Shown => shownByDb.get(deps.db) ?? shownByDb.set(deps.db, new Map()).get(deps.db)!;
 
 /**
- * Live indexer searches, per title and season. Anime season searches can take minutes, longer than an MCP client
- * waits for one tool call, so a search keeps running after list_releases answers "still searching" and the next
- * call picks up its result. Finished results are reused while Sonarr/Radarr can still grab from them.
+ * Radarr's live searches for movies, per title. Usually a few seconds; when Radarr takes longer than the search
+ * budget, the search keeps running after list_releases answers "still searching" and the next call picks up its
+ * result. Finished results are reused while Radarr can still grab from them.
  */
 interface Search { started: number; doneAt?: number; result?: any[]; promise: Promise<any[]> }
 const searchesByDb = new WeakMap<Database, Map<string, Search>>();
 const RELEASE_RESULT_TTL_MS = 15 * 60 * 1000;
 
-/** Quick search parses at most this many releases (most seeded first). */
-export const QUICK_PARSE_LIMIT = 50;
+/** A release search answers within this, counted from the start of the tool call. */
+export const SEARCH_BUDGET_MS = 20_000;
+/** Kept back from the budget for parsing and ranking once the indexers have answered. */
+const PARSE_RESERVE_MS = 3_000;
+/** Most releases one search runs through Sonarr's parser (most seeded first; a parse takes a few ms). */
+export const MAX_PARSED = 500;
+/** Text queries per search. Prowlarr runs the queries for one indexer one after another (rate limits), so each extra one adds seconds. */
+const MAX_QUERIES = 4;
 
 /** A name with no season or episodes is read as the whole season only from this size per episode up (keeps out specials and samples). */
 const MIN_BATCH_BYTES_PER_EPISODE = 100e6;
@@ -265,60 +271,102 @@ export function seasonlessName(title: string, seriesName: string, season: number
   return `${title.slice(0, end)} S${String(season).padStart(2, "0")}${rest}`;
 }
 
+const words = (t: string) => t.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
 /**
- * Quick release search for one season: one Prowlarr query per phrasing (title, and title + SNN) instead of Sonarr's
- * season + per-episode searches, then Sonarr's parser for series match, episodes, quality and custom formats. The
- * profile verdict is an estimate (allowed quality + minimum score); Sonarr decides for real when the release is pushed.
- * Batches named without a season count as the whole season when the series has only one (see seasonlessName); they
- * are pushed to Sonarr under that name, so it tracks and imports them.
- * Returns release objects shaped like Sonarr's interactive search, already in ranking order, and whether a query failed.
+ * Text queries for one season, most useful first: the series name; name + SNN when there is more than one season (old
+ * seasons' packs are past the newest 100 results of the plain name); then the season's own other names and the ones for
+ * every season (romaji, "2nd Season"). A "(TV)" or "(2023)" after another name is dropped: it would only narrow the query.
  */
-async function quickSeasonSearch(deps: Deps, s: SeriesInfo, season: number): Promise<{ list: any[]; incomplete: boolean }> {
-  const name = s.title.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  const queries = [name, `${name} S${String(season).padStart(2, "0")}`];
-  const [settled, rules] = await Promise.all([
-    Promise.allSettled(queries.map((q) => deps.prowlarr.searchTv(q))),
+export function seasonQueries(s: Pick<SeriesInfo, "title" | "altTitles" | "seasons">, season: number): string[] {
+  const name = words(s.title);
+  const several = s.seasons.filter((x) => x.season > 0).length > 1;
+  const alts = [...s.altTitles.filter((a) => a.season === season), ...s.altTitles.filter((a) => a.season < 0)].map((a) => words(a.title.replace(/\s*\([^)]*\)/g, " ")));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const q of [name, ...(several ? [`${name} S${String(season).padStart(2, "0")}`] : []), ...alts]) {
+    if (!q || seen.has(q.toLowerCase())) continue;
+    seen.add(q.toLowerCase());
+    out.push(q);
+  }
+  return out.slice(0, MAX_QUERIES);
+}
+
+/**
+ * The release search for one season, answered by `deadline`: each query goes to each Prowlarr indexer separately
+ * (a slow indexer costs only its own results), then every release found goes through Sonarr's parser for series
+ * match, episodes, quality and custom formats. The profile verdict is an estimate (allowed quality + minimum score);
+ * Sonarr decides for real when the release is pushed. Batches named without a season count as the whole season when
+ * the series has only one (see seasonlessName); they are pushed to Sonarr under that name, so it tracks and imports them.
+ * Returns release objects shaped like Sonarr's interactive search, in ranking order, the indexers that did not answer
+ * at all (missed) and those where only some queries did (partial).
+ */
+async function seasonSearch(deps: Deps, s: SeriesInfo, season: number, deadline: number): Promise<{ list: any[]; missed: string[]; partial: string[] }> {
+  const now = () => (deps.now?.() ?? new Date()).getTime();
+  const name = words(s.title);
+  const queries = seasonQueries(s, season);
+  const [indexers, rules] = await Promise.all([
+    attempt(deps.prowlarr.torrentIndexers()),
     s.qualityProfileId ? attempt(deps.sonarr.profileRules(s.qualityProfileId)) : undefined,
   ]);
-  const failed = settled.filter((x): x is PromiseRejectedResult => x.status === "rejected");
-  // Every query failed (Prowlarr down or an indexer too slow): say so, rather than "0 releases found".
+  // Without the indexer list, ask all indexers at once.
+  const targets: ({ id: number; name: string } | undefined)[] = indexers?.length ? indexers : [undefined];
+  const wait = Math.max(3_000, deadline - now() - PARSE_RESERVE_MS);
+  const jobs = targets.flatMap((ix) => queries.map((q) => ({ ix, run: deps.prowlarr.searchTv(q, wait, ix?.id) })));
+  const settled = await Promise.allSettled(jobs.map((j) => j.run));
+  const failed = settled.flatMap((x, i) => (x.status === "rejected" ? [{ ix: jobs[i]!.ix, reason: x.reason }] : []));
+  // Nothing answered (Prowlarr down or every indexer too slow): say so, rather than "0 releases found".
   if (failed.length === settled.length) throw failed[0]!.reason;
-  const found = settled.map((x) => (x.status === "fulfilled" ? x.value : []));
+  const tally = new Map<string, { asked: number; failed: number }>();
+  jobs.forEach((j, i) => {
+    const t = tally.get(j.ix?.name ?? "Prowlarr") ?? tally.set(j.ix?.name ?? "Prowlarr", { asked: 0, failed: 0 }).get(j.ix?.name ?? "Prowlarr")!;
+    t.asked++;
+    if (settled[i]!.status === "rejected") t.failed++;
+  });
+  const missed = [...tally].filter(([, t]) => t.failed === t.asked).map(([n]) => n);
+  const partial = [...tally].filter(([, t]) => t.failed > 0 && t.failed < t.asked).map(([n]) => n);
+
   const regular = s.seasons.filter((x) => x.season > 0);
   const episodesInSeason = regular.find((x) => x.season === season)?.total ?? 0;
   const batchesAreThisSeason = regular.length === 1 && regular[0]!.season === season;
   const seen = new Set<string>();
-  const candidates = found
-    .flat()
+  const candidates = settled
+    .flatMap((x) => (x.status === "fulfilled" ? x.value : []))
     .filter((r) => !seen.has(`${r.indexerId}|${r.guid}`) && seen.add(`${r.indexerId}|${r.guid}`))
     .sort((a, b) => b.seeders - a.seeders)
-    .slice(0, QUICK_PARSE_LIMIT);
-  const parsed: (Awaited<ReturnType<SonarrClient["parse"]>> | undefined)[] = new Array(candidates.length);
+    .slice(0, MAX_PARSED);
+  // The same name from several indexers is parsed once.
+  const parses = new Map<string, Promise<ParsedRelease | undefined>>();
+  const parse = (t: string) => parses.get(t) ?? parses.set(t, attempt(deps.sonarr.parse(t))).get(t)!;
   /** Name Sonarr read the release by, when it is not the release's own (a batch named without a season). */
   const readAs: (string | undefined)[] = new Array(candidates.length);
+  const parsed: (ParsedRelease | undefined)[] = new Array(candidates.length);
   const readOne = async (c: TvRelease, i: number) => {
-    const p = await attempt(deps.sonarr.parse(c.title));
+    const p = await parse(c.title);
     if (p?.seriesId || !batchesAreThisSeason || c.size < MIN_BATCH_BYTES_PER_EPISODE * episodesInSeason) return (parsed[i] = p);
     const alt = seasonlessName(c.title, name, season, s.year);
-    const q = alt ? await attempt(deps.sonarr.parse(alt)) : undefined;
+    const q = alt ? await parse(alt) : undefined;
     if (q?.seriesId === s.id && q.fullSeason) (parsed[i] = q), (readAs[i] = alt!);
     else parsed[i] = p;
   };
-  for (let i = 0; i < candidates.length; i += 10) await Promise.all(candidates.slice(i, i + 10).map((c, j) => readOne(c, i + j)));
+  for (let i = 0; i < candidates.length && now() < deadline; i += 20) await Promise.all(candidates.slice(i, i + 20).map((c, j) => readOne(c, i + j)));
+
   const out: any[] = [];
   candidates.forEach((c, i) => {
     const p = parsed[i];
     if (!p || p.seriesId !== s.id) return;
     const eps = p.episodes.filter((e) => e.season === season).map((e) => e.episode);
     if (!eps.length) return;
+    // A batch numbered by episode ("01-50", as anime batches are) that covers the whole season is a season pack too.
+    const fullSeason = p.fullSeason || (episodesInSeason > 0 && new Set(eps).size >= episodesInSeason);
     // The parser can't see indexer flags (freeleech): add what flag-only custom formats score for this release.
     const flag = rules ? flagScore(c.indexerFlags, rules) : { score: 0, names: [] };
     const scored = flag.score ? { ...p, score: p.score + flag.score, customFormats: [...p.customFormats, ...flag.names] } : p;
-    const rejections = rules ? profileFit(scored, rules) : [];
+    const rejections = rules ? profileFit(scored, rules, { size: c.size, seeders: c.seeders, indexer: c.indexer, episodes: eps.length, runtime: s.runtime }) : [];
     out.push({
       guid: c.guid, indexerId: c.indexerId, title: c.title, size: c.size, seeders: c.seeders, leechers: c.leechers, age: c.ageDays ?? undefined, indexer: c.indexer,
       releaseGroup: p.group, quality: { quality: { name: p.quality } }, languages: p.languages.map((n) => ({ name: n })), customFormats: scored.customFormats.map((n) => ({ name: n })),
-      customFormatScore: scored.score, fullSeason: p.fullSeason, seasonNumber: season, episodeNumbers: p.fullSeason ? [] : eps,
+      customFormatScore: scored.score, fullSeason, seasonNumber: season, episodeNumbers: fullSeason ? [] : eps,
       approved: !rejections.length, rejected: rejections.length > 0, rejections, resolution: p.resolution,
       ...(readAs[i] ? { note: "No season in the name: read as the whole season." } : {}),
       push: { title: readAs[i] ?? c.title, magnetUrl: c.magnetUrl, downloadUrl: c.downloadUrl, publishDate: c.publishDate, size: c.size, seeders: c.seeders, indexer: c.indexer, seriesId: s.id, indexerFlags: c.indexerFlags },
@@ -326,25 +374,25 @@ async function quickSeasonSearch(deps: Deps, s: SeriesInfo, season: number): Pro
   });
   // Like Sonarr for a season search: season packs first, then custom format score, resolution, seeders.
   out.sort((a, b) => Number(b.fullSeason) - Number(a.fullSeason) || b.customFormatScore - a.customFormatScore || b.resolution - a.resolution || b.seeders - a.seeders);
-  return { list: out, incomplete: failed.length > 0 };
+  return { list: out, missed, partial };
 }
 
-/** Drop the stored list and search results for a title (after a grab, or when Sonarr/Radarr's cache dropped them). */
+/** Drop the stored list and search results for a title (after a grab, or when Radarr's cache dropped them). */
 function forgetReleases(deps: Deps, type: MediaType, tmdbId: number): void {
   shownFor(deps).delete(releaseKey(type, tmdbId));
-  const map = searchesByDb.get(deps.db);
-  const prefix = type === "movie" ? `movie:${tmdbId}` : `tv:${tmdbId}:`;
-  for (const k of [...(map?.keys() ?? [])]) if (type === "movie" ? k === prefix : k.startsWith(prefix)) map!.delete(k);
+  searchesByDb.get(deps.db)?.delete(releaseKey(type, tmdbId));
 }
 
-async function releaseSearch(deps: Deps, key: string, start: () => Promise<any[]>): Promise<{ raw: any[]; doneAt: number } | "pending"> {
+/** Radarr's search for a movie, waited on until `deadline`; "pending" when it is still running then. */
+async function movieSearch(deps: Deps, tmdbId: number, movieId: number, deadline: number): Promise<{ raw: any[]; doneAt: number } | "pending"> {
   const map = searchesByDb.get(deps.db) ?? searchesByDb.set(deps.db, new Map()).get(deps.db)!;
+  const key = releaseKey("movie", tmdbId);
   const now = () => (deps.now?.() ?? new Date()).getTime();
   let s = map.get(key);
   if (s?.result && now() - s.doneAt! > RELEASE_RESULT_TTL_MS) s = undefined;
   if (!s) {
     const fresh: Search = { started: now(), promise: Promise.resolve([]) };
-    fresh.promise = start().then(
+    fresh.promise = deps.radarr.rawReleases(movieId).then(
       (raw) => ((fresh.result = raw), (fresh.doneAt = now()), raw),
       (e) => {
         if (map.get(key) === fresh) map.delete(key); // a failed search is not cached; the next call retries
@@ -357,7 +405,8 @@ async function releaseSearch(deps: Deps, key: string, start: () => Promise<any[]
   }
   if (s.result) return { raw: s.result, doneAt: s.doneAt! };
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const waited = await Promise.race([s.promise, new Promise<"pending">((r) => (timer = setTimeout(() => r("pending"), deps.releaseWaitMs ?? 45_000)))]).finally(() => clearTimeout(timer));
+  const ms = deps.releaseWaitMs ?? Math.max(1_000, deadline - now());
+  const waited = await Promise.race([s.promise, new Promise<"pending">((r) => (timer = setTimeout(() => r("pending"), ms)))]).finally(() => clearTimeout(timer));
   return waited === "pending" ? "pending" : { raw: waited, doneAt: s.doneAt ?? now() };
 }
 const releaseKey = (type: MediaType, tmdbId: number) => `${type}:${tmdbId}`;
@@ -622,7 +671,7 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
       title: "List releases to choose from",
       description:
         "Indexer search (nothing is grabbed) for a title already in Sonarr/Radarr, listing the releases with quality, size (GB), seeders, age (days), indexer, release group, languages, custom formats and score, season pack vs episodes, and whether the quality profile accepts it (and why not). Numbered best first; the user picks one and you call grab_release with that n. For series, one season per call (default: the first season with aired episodes missing). Hidden by default: releases the profile rejects; includeRejected=true shows them too. Titles not in Sonarr/Radarr yet: request_media with pickRelease=true first. " +
-        "Series use a quick search by default (one query to every indexer, a few seconds; the profile verdict is an estimate and Sonarr checks the release when it is grabbed). deep=true runs Sonarr's full search instead (season plus every episode, exact verdicts; anime can take minutes): use it when the user asks for a bigger/deeper/longer search or the quick one finds nothing good. If a deep search answers pending, tell the user it is still searching and call again with the same arguments after about a minute. Movies always use Radarr's search, which is fast." +
+        "One search, answered within 20 seconds. Series: the series name, name + season and its other names (romaji, \"2nd Season\") on every indexer, each release read and scored by Sonarr's parser; the verdict applies Sonarr's quality, score, size and seeder rules, and Sonarr makes the final check when the release is grabbed. Movies: Radarr's own search, exact verdicts; in the rare case it is still running after 20 seconds the answer is pending: tell the user and call again with the same arguments shortly." +
         untrusted,
       inputSchema: {
         tmdbId: z.number().int().positive().optional(),
@@ -631,40 +680,38 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
         season: z.number().int().min(0).max(100).optional(),
         includeRejected: z.boolean().optional(),
         limit: z.number().int().min(1).max(30).optional(),
-        deep: z.boolean().optional(),
       },
       annotations: { title: "List releases to choose from", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async (args) =>
       run(deps, "list_releases", args, clientId, async () => {
+        const deadline = (deps.now?.() ?? new Date()).getTime() + SEARCH_BUDGET_MS;
         const p = await pickTitle(deps, args);
         if (p.kind === "outcome") return p.outcome;
         const label = `${p.details.title}${p.details.year ? ` (${p.details.year})` : ""}`;
-        let found: Awaited<ReturnType<typeof releaseSearch>>;
+        let found: Awaited<ReturnType<typeof movieSearch>>;
         let season: number | null = null;
-        let incomplete = false;
+        let missed: string[] = [];
+        let partial: string[] = [];
         if (p.type === "tv") {
           const s = await deps.sonarr.seriesByTmdb(p.tmdbId);
           if (!s) return { summary: `${label} is not in Sonarr yet. Use request_media with pickRelease=true to add it without downloading.`, data: { error: "not_in_sonarr" }, status: "refused" };
           season = args.season ?? (await defaultSeason(deps, s.id, s.seasons));
           if (season === null) return { summary: `No season of ${label} is monitored or missing; pass season.`, data: { error: "no_season" }, status: "refused" };
           if (!s.seasons.some((x) => x.season === season)) return { summary: `${label} has no season ${season} in Sonarr.`, data: { error: "bad_season" }, status: "refused" };
-          const id = s.id, n = season;
-          if (args.deep) found = await releaseSearch(deps, `tv:${p.tmdbId}:${n}`, () => deps.sonarr.rawReleases(id, n));
-          else {
-            const q = await quickSeasonSearch(deps, s, n);
-            found = { raw: q.list, doneAt: (deps.now?.() ?? new Date()).getTime() };
-            incomplete = q.incomplete;
-          }
+          const q = await seasonSearch(deps, s, season, deadline);
+          found = { raw: q.list, doneAt: (deps.now?.() ?? new Date()).getTime() };
+          missed = q.missed;
+          partial = q.partial;
         } else {
           const m = await deps.radarr.movieByTmdb(p.tmdbId);
           if (!m) return { summary: `${label} is not in Radarr yet. Use request_media with pickRelease=true to add it without downloading.`, data: { error: "not_in_radarr" }, status: "refused" };
-          found = await releaseSearch(deps, `movie:${p.tmdbId}`, () => deps.radarr.rawReleases(m.id));
+          found = await movieSearch(deps, p.tmdbId, m.id, deadline);
         }
         const scope = season !== null ? ` season ${season}` : "";
         if (found === "pending") {
           return {
-            summary: `Still searching the indexers for ${label}${scope} (anime can take a few minutes). The search keeps running: call list_releases again with the same arguments in about a minute.`,
+            summary: `Radarr is still searching the indexers for ${label}. The search keeps running: call list_releases again with the same arguments shortly.`,
             data: { tmdbId: p.tmdbId, type: p.type, title: p.details.title, season, pending: true },
           };
         }
@@ -673,16 +720,22 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
         // Expiry counts from when the search finished: that is when Sonarr/Radarr cached the results.
         shownFor(deps).set(releaseKey(p.type, p.tmdbId), { at: found.doneAt, season, keys });
         const accepted = raw.filter((r) => r.approved || (!r.rejected && !(r.rejections ?? []).length)).length;
-        const quick = p.type === "tv" && !args.deep;
-        const head = `${label}${scope}: ${raw.length} release(s) found${quick ? " by the quick search" : ""}, ${accepted} ${quick ? "look like they fit" : "accepted by"} the quality profile.`;
+        const estimate = p.type === "tv";
+        const head = `${label}${scope}: ${raw.length} release(s) found, ${accepted} ${estimate ? "look like they fit" : "accepted by"} the quality profile.`;
         const tail = !options.length
           ? accepted === 0 && raw.length ? " None fits the profile; pass includeRejected=true to see them anyway." : ""
           : ` Showing ${options.length}${args.includeRejected ? "" : " accepted"}, best first. Grab one with grab_release and its n.`;
-        const partial = incomplete ? " One indexer query failed (Prowlarr or an indexer too slow), so the list may be incomplete." : "";
-        const more = quick ? " Not what you want? deep=true searches every episode (slow for anime)." : "";
+        const gaps =
+          (missed.length ? ` No answer in time from ${missed.join(", ")}.` : "") +
+          (partial.length ? ` Some searches on ${partial.join(", ")} ran out of time.` : "") +
+          (missed.length || partial.length ? " The list may be incomplete." : "");
         return {
-          summary: head + partial + tail + more,
-          data: { tmdbId: p.tmdbId, type: p.type, title: p.details.title, season, search: quick ? "quick" : "deep", total: raw.length, accepted, ...(incomplete ? { incomplete } : {}), releases: options },
+          summary: head + gaps + tail,
+          data: {
+            tmdbId: p.tmdbId, type: p.type, title: p.details.title, season, total: raw.length, accepted,
+            ...(missed.length || partial.length ? { incomplete: true, ...(missed.length ? { missed } : {}), ...(partial.length ? { partial } : {}) } : {}),
+            releases: options,
+          },
         };
       }),
   );
@@ -692,7 +745,7 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
     {
       title: "Download a chosen release",
       description:
-        "Send one release from the latest list_releases result for that title to the download client. n is the number shown there; only call after the user picked it. Releases the quality profile rejected need allowRejected=true (tell the user first). Lists expire after 25 minutes; then call list_releases again. Counts toward the daily request limit.",
+        "Send one release from the latest list_releases result for that title to the download client. n is the number shown there; only call after the user picked it. Series: Sonarr checks the release against the quality profile when it is sent and refuses one that does not fit. Movies the profile rejected need allowRejected=true (tell the user first). Lists expire after 25 minutes; then call list_releases again. Counts toward the daily request limit.",
       inputSchema: { tmdbId: z.number().int().positive(), type: typeEnum, n: z.number().int().min(1).max(30), allowRejected: z.boolean().optional() },
       annotations: { title: "Download a chosen release", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
@@ -711,22 +764,29 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
           return { summary: `Daily request limit reached (${used} of ${deps.dailyRequestLimit} used today). Try again tomorrow, or grab it in ${args.type === "tv" ? "Sonarr" : "Radarr"} directly.`, data: { error: "daily_limit", used, limit: deps.dailyRequestLimit }, status: "refused" };
         }
         if (k.push) {
-          // Quick-search result: Sonarr checks it against the profile and only grabs it if it fits.
+          // Series: Sonarr checks it against the profile and only grabs it if it fits.
           const r = await deps.sonarr.push(k.push);
           if (!r.approved) {
             return {
-              summary: `Sonarr did not take "${k.title}": ${r.rejections.join("; ") || "rejected by the profile"}. Pick another, or run list_releases with deep=true to be able to force one.`,
+              summary: `Sonarr did not take "${k.title}": ${r.rejections.join("; ") || "rejected by the profile"}. Pick another one; forcing it is only possible in Sonarr's own interactive search.`,
               data: { error: "sonarr_rejected", release: k.title, rejections: r.rejections },
               status: "refused",
+            };
+          }
+          if (!r.sent) {
+            return {
+              summary: `Sonarr accepted "${k.title}" but could not send it to qBittorrent, so nothing is downloading (Sonarr's log has the reason). Pick another one, or try again in a moment.`,
+              data: { error: "not_sent", release: k.title },
+              status: "error",
             };
           }
           forgetReleases(deps, args.type, args.tmdbId);
           return { summary: `Sent "${k.title}" to qBittorrent. get_queue shows its progress.`, data: { release: k.title, season: shown.season, usedToday: used + 1, dailyLimit: deps.dailyRequestLimit } };
         }
         try {
-          await (args.type === "tv" ? deps.sonarr.grab(k.guid, k.indexerId) : deps.radarr.grab(k.guid, k.indexerId));
+          await deps.radarr.grab(k.guid, k.indexerId);
         } catch (e) {
-          // Sonarr/Radarr answer 404 when the search result has dropped out of their cache.
+          // Radarr answers 404 when the search result has dropped out of its cache.
           if (e instanceof HttpError && e.status === 404) {
             forgetReleases(deps, args.type, args.tmdbId);
             return { summary: "That release is no longer in the search cache. Call list_releases again.", data: { error: "expired" }, status: "refused" };
@@ -870,7 +930,7 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
     {
       title: "Why is this not downloading?",
       description:
-        "Diagnose a movie or series that is missing or not downloading: request/approval state, monitoring, release dates, aired-but-missing episodes, download-client warnings (stalled, no seeds, import problems), recent failed grabs, and a live indexer search (nothing is grabbed) showing how many releases exist and why they are rejected. Takes up to a minute. Pass tmdbId (with type) or a query. Suggests retry_search when it would help." +
+        "Diagnose a movie or series that is missing or not downloading: request/approval state, monitoring, release dates, aired-but-missing episodes, download-client warnings (stalled, no seeds, import problems), recent failed grabs, and a live indexer search (nothing is grabbed) showing how many releases exist and why they are rejected. Takes up to 20 seconds. Pass tmdbId (with type) or a query. Suggests retry_search when it would help." +
         untrusted,
       inputSchema: { tmdbId: z.number().int().positive().optional(), type: typeEnum.optional(), query: z.string().min(1).max(200).optional() },
       annotations: { title: "Why is this not downloading?", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -879,7 +939,7 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
       run(deps, "why_stuck", args, clientId, async () => {
         const p = await pickTitle(deps, args);
         if (p.kind === "outcome") return p.outcome;
-        return diagnose(deps, p.tmdbId, p.type, p.details);
+        return diagnose(deps, p.tmdbId, p.type, p.details, (deps.now?.() ?? new Date()).getTime() + SEARCH_BUDGET_MS);
       }),
   );
 
@@ -936,7 +996,7 @@ export function registerTools(server: McpServer, deps: Deps, clientId?: string):
 }
 
 /** Ordered findings for why_stuck. Each step stops early when it already explains the situation. */
-async function diagnose(deps: Deps, tmdbId: number, type: MediaType, details: TitleDetails): Promise<Outcome> {
+async function diagnose(deps: Deps, tmdbId: number, type: MediaType, details: TitleDetails, deadline: number): Promise<Outcome> {
   const label = `${details.title}${details.year ? ` (${details.year})` : ""}`;
   const findings: string[] = [];
   const data: Record<string, unknown> = { tmdbId, type, title: details.title };
@@ -971,7 +1031,7 @@ async function diagnose(deps: Deps, tmdbId: number, type: MediaType, details: Ti
     data.history = h ?? null;
     const failed = (h ?? []).filter((e) => e.event === "downloadFailed" || e.event === "importFailed");
     if (failed.length) findings.push(`${failed.length} recent failure(s), latest: ${failed[0]!.event} ${fmtDate(failed[0]!.date)}${failed[0]!.detail ? ` (${failed[0]!.detail})` : ""}.`);
-    const found = await attempt(releaseSearch(deps, `movie:${tmdbId}`, () => deps.radarr.rawReleases(m.id)));
+    const found = await attempt(movieSearch(deps, tmdbId, m.id, deadline));
     const rel = found && found !== "pending" ? summarizeReleases(found.raw) : undefined;
     data.releases = rel ?? null;
     if (found === "pending") findings.push("The live indexer search is still running; ask again in a minute.");
@@ -1012,13 +1072,12 @@ async function diagnose(deps: Deps, tmdbId: number, type: MediaType, details: Ti
   const failed = (h ?? []).filter((e) => e.event === "downloadFailed" || e.event === "importFailed");
   if (failed.length) findings.push(`${failed.length} recent failure(s), latest: ${failed[0]!.event} ${fmtDate(failed[0]!.date)}${failed[0]!.detail ? ` (${failed[0]!.detail})` : ""}.`);
   const season = missing.aired[0]!.season;
-  const found = await attempt(releaseSearch(deps, `tv:${tmdbId}:${season}`, () => deps.sonarr.rawReleases(s.id, season)));
-  const rel = found && found !== "pending" ? summarizeReleases(found.raw) : undefined;
-  data.releases = rel ? { season, ...rel } : null;
-  if (found === "pending") findings.push(`The live indexer search for season ${season} is still running (anime can take minutes); ask again in a minute.`);
-  else if (!rel) findings.push("The indexer search did not answer (Sonarr or Prowlarr unreachable / timed out).");
+  const found = await attempt(seasonSearch(deps, s, season, deadline));
+  const rel = found ? summarizeReleases(found.list) : undefined;
+  data.releases = rel ? { season, ...rel, ...(found!.missed.length ? { missed: found!.missed } : {}) } : null;
+  if (!rel) findings.push("The indexer search did not answer (Sonarr or Prowlarr unreachable / timed out).");
   else if (!rel.total) findings.push(`The indexers return no releases for season ${season} right now (single-episode releases may still exist; anime often has none until a batch).`);
-  else if (!rel.approved) findings.push(`${rel.total} season ${season} release(s) found but none fits the quality profile. Top reasons: ${rel.topRejections.map((r) => `${r.reason} (${r.count})`).join("; ")}.`);
+  else if (!rel.approved) findings.push(`${rel.total} season ${season} release(s) found but none looks like it fits the quality profile. Top reasons: ${rel.topRejections.map((r) => `${r.reason} (${r.count})`).join("; ")}.`);
   else {
     findings.push(`${rel.approved} acceptable season ${season} release(s) exist (best: ${rel.best?.quality}, ${rel.best?.seeders ?? "?"} seeders on ${rel.best?.indexer}), but nothing is downloading.`);
     suggestRetry = true;

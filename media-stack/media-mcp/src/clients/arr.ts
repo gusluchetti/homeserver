@@ -1,7 +1,7 @@
 import { clean } from "../sanitize.js";
 import { HttpError, JsonClient, type ClientOptions } from "./http.js";
 
-/** Interactive searches hit every indexer live; anime season searches can take minutes. */
+/** Radarr's interactive search hits every indexer live; list_releases answers "still searching" long before this. */
 export const RELEASE_SEARCH_TIMEOUT_MS = 300_000;
 
 export interface QueueItem {
@@ -160,13 +160,20 @@ export interface ParsedRelease {
   group: string | null;
 }
 
-/** A quality profile, enough to estimate whether a release fits without Sonarr's full decision. */
+/** A quality profile plus Sonarr's size limits and seeder minimums, enough to estimate whether a release fits without Sonarr's full decision. */
 export interface ProfileRules {
   allowed: Set<string>;
   minScore: number;
-  /** Profile scores of custom formats made only of indexer-flag conditions: the parser can't see flags, so the quick search adds these itself. */
+  /** Profile scores of custom formats made only of indexer-flag conditions: the parser can't see flags, so the search adds these itself. */
   flagScores: { mask: number; score: number; name: string }[];
+  /** Quality definitions: MB per minute of runtime (max null = no limit). */
+  sizes: Map<string, { min: number; max: number | null }>;
+  /** Minimum seeders per indexer, by its Prowlarr name. */
+  minSeeders: Map<string, number>;
 }
+
+/** Bytes as Sonarr writes them in rejections ("166.8 MB", "1.2 GB"). */
+const humanSize = (b: number) => (b >= 1024 ** 3 ? `${(b / 1024 ** 3).toFixed(1)} GB` : `${(b / 1024 ** 2).toFixed(1)} MB`);
 
 /** Score that flag-only custom formats add for these indexer flags. */
 export function flagScore(flags: number, rules: ProfileRules): { score: number; names: string[] } {
@@ -174,11 +181,24 @@ export function flagScore(flags: number, rules: ProfileRules): { score: number; 
   return { score: hit.reduce((n, f) => n + f.score, 0), names: hit.map((f) => f.name) };
 }
 
-/** Estimated profile verdict for a parsed release; Sonarr makes the real decision when the release is pushed. */
-export function profileFit(p: ParsedRelease, rules: ProfileRules): string[] {
+/**
+ * Estimated verdict for a parsed release, with Sonarr's own rules and wording: allowed quality, minimum custom format
+ * score, size per episode against the quality definition (runtime x episodes), and the indexer's minimum seeders.
+ * Sonarr makes the real decision when the release is pushed.
+ */
+export function profileFit(p: ParsedRelease, rules: ProfileRules, r?: { size: number; seeders: number | null; indexer: string; episodes: number; runtime: number }): string[] {
   const out: string[] = [];
   if (!rules.allowed.has(p.quality)) out.push(`${p.quality || "Unknown"} is not wanted in profile`);
   if (p.score < rules.minScore) out.push(`Custom Formats score ${p.score} is below the profile minimum ${rules.minScore}`);
+  if (!r) return out;
+  const def = rules.sizes.get(p.quality);
+  if (def && r.size > 0 && r.runtime > 0 && r.episodes > 0) {
+    const per = 1024 ** 2 * r.runtime * r.episodes;
+    if (r.size < def.min * per) out.push(`${humanSize(r.size)} is smaller than minimum allowed ${humanSize(def.min * per)} (for ${r.runtime}min)`);
+    else if (def.max && r.size > def.max * per) out.push(`${humanSize(r.size)} is larger than maximum allowed ${humanSize(def.max * per)} (for ${r.runtime}min)`);
+  }
+  const min = rules.minSeeders.get(r.indexer);
+  if (min !== undefined && r.seeders !== null && r.seeders < min) out.push(`Not enough seeders: ${r.seeders}. Minimum seeders: ${min}`);
   return out;
 }
 
@@ -256,6 +276,8 @@ export interface SeriesInfo {
   title: string;
   /** First-aired year, when Sonarr has it. */
   year?: number;
+  /** Minutes per episode (0 when unknown). */
+  runtime: number;
   seriesType: string;
   qualityProfileId?: number;
   monitored: boolean;
@@ -265,6 +287,8 @@ export interface SeriesInfo {
   path: string;
   /** Per season: files on disk vs episodes that exist (monitored or not). */
   seasons: { season: number; downloaded: number; total: number; monitored: boolean }[];
+  /** Other names releases go by (romaji, "2nd Season"); season -1 = every season. */
+  altTitles: { title: string; season: number }[];
 }
 
 export class SonarrClient extends JsonClient {
@@ -283,6 +307,7 @@ export class SonarrClient extends JsonClient {
       id: s.id,
       title: clean(s.title, 120),
       ...(Number(s.year) > 0 ? { year: Number(s.year) } : {}),
+      runtime: Number(s.runtime) || 0,
       seriesType: s.seriesType,
       qualityProfileId: s.qualityProfileId,
       monitored: !!s.monitored,
@@ -296,6 +321,7 @@ export class SonarrClient extends JsonClient {
         total: Number(x.statistics?.totalEpisodeCount ?? x.statistics?.episodeCount ?? 0),
         monitored: !!x.monitored,
       })),
+      altTitles: (s.alternateTitles ?? []).map((a: any) => ({ title: clean(a.title, 120), season: Number(a.sceneSeasonNumber ?? a.seasonNumber ?? -1) })).filter((a: { title: string }) => a.title),
     };
   }
 
@@ -318,9 +344,11 @@ export class SonarrClient extends JsonClient {
   }
 
   async profileRules(profileId: number): Promise<ProfileRules> {
-    const [p, formats] = await Promise.all([
+    const [p, formats, definitions, indexers] = await Promise.all([
       this.request<any>("GET", `/api/v3/qualityprofile/${profileId}`),
       this.request<any[]>("GET", "/api/v3/customformat").catch(() => [] as any[]),
+      this.request<any[]>("GET", "/api/v3/qualitydefinition").catch(() => [] as any[]),
+      this.request<any[]>("GET", "/api/v3/indexer").catch(() => [] as any[]),
     ]);
     const allowed = new Set<string>();
     for (const item of p?.items ?? []) {
@@ -337,11 +365,25 @@ export class SonarrClient extends JsonClient {
       const value = (x: any) => Number(Array.isArray(x.fields) ? x.fields.find((f: any) => f.name === "value")?.value : x.fields?.value) || 0;
       flagScores.push({ mask: specs.reduce((m: number, x: any) => m | value(x), 0), score, name: clean(cf.name, 40) });
     }
-    return { allowed, minScore: Number(p?.minFormatScore ?? 0), flagScores };
+    const sizes: ProfileRules["sizes"] = new Map();
+    for (const d of definitions ?? []) if (d?.quality?.name) sizes.set(clean(d.quality.name, 30), { min: Number(d.minSize) || 0, max: Number(d.maxSize) || null });
+    const minSeeders: ProfileRules["minSeeders"] = new Map();
+    for (const i of indexers ?? []) {
+      const v = (i?.fields ?? []).find((f: any) => f.name === "minimumSeeders")?.value;
+      // Indexers synced from Prowlarr are named "<Prowlarr name> (Prowlarr)".
+      if (v !== undefined && v !== null) minSeeders.set(String(i.name ?? "").replace(/\s*\(Prowlarr\)$/, ""), Number(v));
+    }
+    return { allowed, minScore: Number(p?.minFormatScore ?? 0), flagScores, sizes, minSeeders };
   }
 
-  /** Hand a release found outside Sonarr to it; Sonarr checks it against the profile and grabs it only if it fits. */
-  async push(r: PushRelease): Promise<{ approved: boolean; rejections: string[] }> {
+  /**
+   * Hand a release found outside Sonarr to it; Sonarr checks it against the profile and grabs it only if it fits.
+   * Sonarr answers "approved" even when sending it to the download client then fails (a bad link), so `sent` is
+   * whether a new "grabbed" event for it shows up in the series' history.
+   */
+  async push(r: PushRelease): Promise<{ approved: boolean; sent: boolean; rejections: string[] }> {
+    const grabbed = async () => ((await this.request<any[]>("GET", "/api/v3/history/series", { seriesId: r.seriesId })) ?? []).filter((e) => e.eventType === "grabbed");
+    const before = new Set((await grabbed()).map((e) => e.id));
     const out = await this.request<any>("POST", "/api/v3/release/push", undefined, {
       title: r.title,
       magnetUrl: r.magnetUrl,
@@ -355,8 +397,12 @@ export class SonarrClient extends JsonClient {
       indexerFlags: r.indexerFlags ?? 0,
     });
     const d = (Array.isArray(out) ? out : [out])[0] ?? {};
+    const approved = !!d.approved;
+    // Sonarr sends the release before answering the push, so its grab is already in the history.
+    const sent = approved && (await grabbed()).some((e) => !before.has(e.id) && e.sourceTitle === r.title);
     return {
-      approved: !!d.approved,
+      approved,
+      sent,
       rejections: (d.rejections ?? []).map((x: any) => clean(typeof x === "string" ? x : (x?.message ?? x?.reason ?? ""), 160)),
     };
   }
@@ -383,16 +429,6 @@ export class SonarrClient extends JsonClient {
 
   async history(seriesId: number): Promise<HistoryEvent[]> {
     return normalizeHistory((await this.request<any[]>("GET", "/api/v3/history/series", { seriesId })) ?? []);
-  }
-
-  /** Live indexer search for one season (nothing is grabbed). Sonarr keeps the results cached (by guid) for about 30 minutes so one can be grabbed. */
-  async rawReleases(seriesId: number, seasonNumber: number): Promise<any[]> {
-    return (await this.request<any[]>("GET", "/api/v3/release", { seriesId, seasonNumber }, undefined, RELEASE_SEARCH_TIMEOUT_MS)) ?? [];
-  }
-
-  /** Send one release from the search cache to the download client. */
-  async grab(guid: string, indexerId: number): Promise<void> {
-    await this.request("POST", "/api/v3/release", undefined, { guid, indexerId });
   }
 
   /** Sonarr's own search (TVDB through Sonarr's metadata service), in its relevance order. */
