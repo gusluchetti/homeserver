@@ -36,7 +36,7 @@ again safely with `python3 -I scripts/<name>.py`. They read keys from `.env` and
 | `configure-anime-tags.py` | tags anime in Sonarr and Radarr automatically; anime stays in the `tv` and `movies` folders |
 | `block-dubs-anime.py` | blocks anime releases that only have a Spanish or Portuguese dub |
 | `configure-lidarr.py` | Lidarr: FLAC, or MP3 320 when there's no FLAC; albums and EPs; qBittorrent and Prowlarr |
-| `configure-qbittorrent.py` | stops seeding at ratio 2 or after 30 days; torrents tagged `keep` seed forever |
+| `configure-qbittorrent.py` | stops seeding at ratio 2 or after 30 days; torrents tagged `keep` seed forever; global download limit from `QBIT_DOWNLOAD_LIMIT_MBS` |
 | `configure-bazarr.py` | subtitles: Japanese and English for anime, English for everything else |
 | `configure-jellyfin-refresh.py` | Sonarr and Radarr tell Jellyfin to rescan after each import |
 | `configure-soulseek.py` | Soularr looks for Lidarr's missing albums on Soulseek, with the same quality rule |

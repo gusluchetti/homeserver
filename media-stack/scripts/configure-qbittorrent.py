@@ -3,6 +3,8 @@
   - categories sonarr / radarr / lidarr: remove torrent + files at ratio 2.00 or after 30 days seeding
     (library copies are hardlinks, so only the extra torrent copy goes)
   - every torrent tagged `keep`: no share limits, never removed
+  - global download limit QBIT_DOWNLOAD_LIMIT_MBS (MB/s, 0 or unset = unlimited): a download at the line's full
+    speed fills the router's buffers, DNS lookups fail, and Prowlarr benches indexers for up to 30 minutes
 Torrents added by hand without a category keep the global rule (stop at ratio 2.00, never deleted).
 Logs in with the account Sonarr already uses (read-only from Sonarr's DB); prints no secrets.
 Run: python3 -I scripts/configure-qbittorrent.py"""
@@ -38,3 +40,7 @@ if keep:
     post("torrents/setShareLimits", {"hashes": "|".join(keep), "ratioLimit": -1, "seedingTimeLimit": -1, "inactiveSeedingTimeLimit": -1,
                                      "shareLimitAction": "Stop", "shareLimitsMode": "Default"})
 print(f"tag keep: {len(keep)} torrent(s) without limits")
+
+limit_mbs = float(env.get("QBIT_DOWNLOAD_LIMIT_MBS", "0").split("#")[0].strip() or 0)
+post("app/setPreferences", {"json": json.dumps({"dl_limit": int(limit_mbs * 1e6)})})
+print(f"download limit: {f'{limit_mbs:g} MB/s' if limit_mbs > 0 else 'unlimited'}")
