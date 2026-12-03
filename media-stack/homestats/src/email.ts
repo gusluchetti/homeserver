@@ -1,5 +1,5 @@
 /**
- * Shared look for the digest and the homestats report: light, monospace, blue underlined links.
+ * Shared look for the digest and the homestats report: light, monospace, bold blue links with no underline.
  * No color-scheme hints: mail apps in dark mode (Gmail) darken it themselves.
  * The same file is in digest/src/email.ts; keep the two in sync.
  */
@@ -10,9 +10,9 @@ export const MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono
 export const esc = (s: unknown): string =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-/** A clickable link: classic blue and underlined. `href` must already be a safe http(s) URL. */
+/** A clickable link: blue and semibold, no underline. `href` must already be a safe http(s) URL. */
 export const link = (href: string, text: string, extra = ""): string =>
-  `<a href="${esc(href)}" style="color:${C.link};text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;${extra}">${esc(text)}</a>`;
+  `<a href="${esc(href)}" style="color:${C.link};text-decoration:none;font-weight:600;${extra}">${esc(text)}</a>`;
 
 /** Section label. */
 export const h2 = (t: string): string =>
