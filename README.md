@@ -63,6 +63,3 @@ Two ports are forwarded on the router: `TORRENT_PORT` for qBittorrent and `SLSK_
 Each stack has a `.env.example`. Copy it to `.env` and fill it in. For ASF, copy `asf/config.example/`
 to `asf/config/` and see the
 [ASF configuration guide](https://github.com/JustArchiNET/ArchiSteamFarm/wiki/Configuration).
-
-## todos
-- [ ] game streaming from office to living room (wired steam remote play should work?)
