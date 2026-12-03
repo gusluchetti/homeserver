@@ -7,6 +7,11 @@
 #   The first search grabs the best that exists (4K if available); upgrades stop at 1080p so the library is not
 #   re-downloaded in 4K (disk). For 4K upgrades too, set until_quality to "2160p".
 #   No remuxes except 1080p anime (4K remuxes are 40-80 GB). DV without HDR fallback is blocked (wrong colours).
+#
+# TRaSH is the framework, not gospel. Its anime tiers are a whitelist of known groups and its anime profile wants
+# 100 points, so any group it hasn't listed (most private-tracker encodes, e.g. BakaBT's) scored 0 and was refused.
+# Here the negatives are the gate (LQ groups, dubs only, foreign dubs: -10000) and the tiers only a bonus:
+# min_format_score 0 accepts an unlisted release, ranked below tiered ones. Ties go to indexer priority (BakaBT first).
 
 sonarr:
   sonarr:
@@ -37,6 +42,7 @@ sonarr:
             qualities: [WEBDL-720p, WEBRip-720p, Bluray-720p, HDTV-720p]
       - trash_id: 20e0fc959f1f1704bed501f23bdae76f   # [Anime] Remux-1080p (CFs/scores), no SD
         name: "[Anime] Standard"
+        min_format_score: 0       # TRaSH: 100 (tiers as a whitelist); see the note at the top
         reset_unmatched_scores:
           enabled: true
           except:
@@ -82,6 +88,7 @@ radarr:
             qualities: [Bluray-720p, WEBDL-720p, WEBRip-720p, HDTV-720p]
       - trash_id: 722b624f9af1e492284c4bc842153a38   # [Anime] Remux-1080p (CFs/scores), no SD
         name: "[Anime] Standard"
+        min_format_score: 0       # TRaSH: 100 (tiers as a whitelist); see the note at the top
         reset_unmatched_scores:
           enabled: true
           except:
