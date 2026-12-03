@@ -8,7 +8,7 @@ instance for Steam card idling.
 
 | path | what's in it |
 | --- | --- |
-| `media-stack/` | Jellyfin, Seerr, Sonarr, Radarr, Lidarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr, Recyclarr, slskd and Soularr for Soulseek, Miniflux for RSS, Caddy, cloudflared, plus three small apps of my own: `media-mcp`, a Claude connector; `homestats`, which collects metrics and sends a weekly email and alerts; and `digest`, a twice-weekly email of headlines from Miniflux |
+| `media-stack/` | Jellyfin, Seerr, Sonarr, Radarr, Lidarr, Prowlarr, FlareSolverr, qBittorrent, Bazarr, Recyclarr, slskd and Soularr for Soulseek, Miniflux for RSS, Kavita for ebooks, Samba for a file share, Caddy, cloudflared, plus three small apps of my own: `media-mcp`, a Claude connector; `homestats`, which collects metrics and sends a weekly email and alerts; and `digest`, a twice-weekly email of headlines from Miniflux |
 | `asf/` | ArchiSteamFarm |
 
 ## running
@@ -52,6 +52,9 @@ server's LAN IP (`BIND_ADDR`).
 
 The Claude connector is the only public service. It goes through a Cloudflare tunnel and needs a
 passphrase to sign in.
+
+The file share (`SHARE_ROOT`, over SMB) listens on the Tailscale IP only. Windows can map it as a network
+drive and the iPhone Files app can connect to it.
 
 Two ports are forwarded on the router: `TORRENT_PORT` for qBittorrent and `SLSK_PORT` for Soulseek.
 

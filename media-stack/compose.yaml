@@ -392,6 +392,42 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
+  # ── File shares and books ────────────────────────────────────────────────
+  # SMB on the Tailscale IP only (tailnet devices: Windows "map network drive", iPhone Files app).
+  # One share, "lab": everything under SHARE_ROOT, read/write as SMB_USER.
+  samba:
+    <<: *common
+    container_name: samba
+    image: ghcr.io/servercontainers/samba:smbd-only-a3.24.1-s4.23.8-r0
+    # List form on purpose: compose only fills in ${...} inside variable names in this form.
+    environment:
+      - TZ=${TZ}
+      - ACCOUNT_${SMB_USER}=${SMB_PASSWORD}
+      - UID_${SMB_USER}=${PUID}
+      - NETBIOS_DISABLE=1               # no LAN browsing; connect by address
+      - SAMBA_GLOBAL_CONFIG_server_SPACE_min_SPACE_protocol=SMB3
+      - SAMBA_VOLUME_CONFIG_lab=[lab]; path = /shares/lab; valid users = ${SMB_USER}; read only = no; browseable = yes; force user = ${SMB_USER}
+    volumes:
+      - ${SHARE_ROOT}:/shares/lab
+    ports:
+      - ${TS_IP}:445:445                # Tailscale address only, like Caddy
+    healthcheck: { <<: *hc, start_period: 30s, test: ["CMD-SHELL", "nc -z 127.0.0.1 445"] }
+
+  # Ebook library; Readest and other apps read it through OPDS.
+  kavita:
+    <<: *common
+    container_name: kavita
+    image: jvmilazz0/kavita:0.9.1
+    # Runs as root (its image has no PUID support); its config in APPDATA/kavita is root-owned.
+    environment:
+      TZ: ${TZ}
+    volumes:
+      - ${APPDATA}/kavita:/kavita/config
+      - ${DATA_ROOT}/media/books:/books
+    ports:
+      - ${BIND_ADDR}:5000:5000
+    healthcheck: { <<: *hc, test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:5000/api/health || wget -q -O /dev/null http://localhost:5000/api/health"] }
+
 volumes:
   caddy_data:
   caddy_config:
