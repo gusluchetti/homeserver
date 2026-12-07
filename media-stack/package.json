@@ -3,8 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "setup": "bun install && for d in media-mcp homestats digest; do (cd $d && bun install) || exit 1; done",
     "lint": "oxlint --type-aware media-mcp homestats digest",
-    "check": "bun run lint && for d in media-mcp homestats digest; do (cd $d && bunx tsc --noEmit && bun test) || exit 1; done"
+    "test:stack": "bun test ./test",
+    "check": "bun run lint && bun run test:stack && for d in media-mcp homestats digest; do (cd $d && bunx tsc --noEmit && bun test) || exit 1; done"
   },
   "devDependencies": {
     "oxlint": "1.96.0",
