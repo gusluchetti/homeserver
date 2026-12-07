@@ -64,8 +64,8 @@ else:
     raise SystemExit("Miniflux did not come up; check: docker compose logs miniflux")
 
 if not env.get("MINIFLUX_API_KEY"):
-    key = call("/v1/api-keys", "POST", {"description": f"digest {time.strftime('%Y-%m-%d')}"}, auth=basic)
-    set_env("MINIFLUX_API_KEY", key["token"])
+    created = call("/v1/api-keys", "POST", {"description": f"digest {time.strftime('%Y-%m-%d')}"}, auth=basic)
+    set_env("MINIFLUX_API_KEY", created["token"])
     env = read_env()
     print("MINIFLUX_API_KEY created in .env")
 
