@@ -203,7 +203,7 @@ services:
     cap_add: [NET_BIND_SERVICE]
     security_opt: ["no-new-privileges:true"]
 
-  # ── Claude access ─────────────────────────────────────────────────────────
+  # ── MCP server for AI assistants ──────────────────────────────────────────
   media-mcp:
     <<: *common
     container_name: media-mcp
@@ -229,6 +229,7 @@ services:
       HOMESTATS_TOKEN: ${HOMESTATS_TOKEN}
       MCP_PASSPHRASE_HASH: ${MCP_PASSPHRASE_HASH}
       MCP_DAILY_REQUEST_LIMIT: ${MCP_DAILY_REQUEST_LIMIT}
+      MCP_REDIRECT_URIS: ${MCP_REDIRECT_URIS:-}     # hosted clients allowed to sign in; empty = Claude only
     volumes:
       - ${APPDATA}/media-mcp:/state          # SQLite: OAuth clients, hashed tokens, audit log
     read_only: true

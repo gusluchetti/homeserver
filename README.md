@@ -8,7 +8,7 @@ instance for Steam card idling.
 
 | path | what's in it |
 | --- | --- |
-| `media-stack/` | the services in `compose.yaml`, plus three small apps of my own: `media-mcp`, a Claude connector for finding, requesting and picking releases; `homestats`, which collects metrics and sends a weekly email and alerts; and `digest`, a twice-weekly email of headlines from Miniflux |
+| `media-stack/` | the services in `compose.yaml`, plus three small apps of my own: `media-mcp`, an MCP server that lets an AI assistant find, request and pick releases; `homestats`, which collects metrics and sends a weekly email and alerts; and `digest`, a twice-weekly email of headlines from Miniflux |
 | `asf/` | ArchiSteamFarm |
 
 ## running
@@ -32,7 +32,7 @@ description of what it sets up, and all of them are safe to run again: `python3 
 
 - DNS: `<app>.HOME_DOMAIN` records point at the server's Tailscale IP, so only devices on my tailnet can
   open the web UIs.
-- The Claude connector is the only public service. It goes through a Cloudflare tunnel and needs a
+- The MCP server is the only public service. It goes through a Cloudflare tunnel and needs a
   passphrase to sign in.
 - The router forwards two ports: `TORRENT_PORT` for qBittorrent and `SLSK_PORT` for Soulseek.
 

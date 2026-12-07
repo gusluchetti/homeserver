@@ -1,5 +1,5 @@
 /**
- * Everything the connector can change in the other apps. A new write shows up here as a failing test, so it is
+ * Everything the MCP server can change in the other apps. A new write shows up here as a failing test, so it is
  * added on purpose. The one DELETE is un-marking a title as played; nothing is ever removed from a library.
  */
 import { expect, test } from "bun:test";
@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 const CLIENTS = new URL("../src/clients/", import.meta.url);
 
-test("the connector's writes are exactly these", () => {
+test("the server's writes are exactly these", () => {
   const writes = readdirSync(CLIENTS)
     .flatMap((file) =>
       readFileSync(new URL(file, CLIENTS), "utf8")

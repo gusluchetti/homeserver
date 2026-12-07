@@ -3,7 +3,7 @@
  *
  * Plugs into the SDK's mcpAuthRouter (metadata, DCR, /authorize, /token, /revoke, PKCE S256).
  * The only human step is a passphrase form (argon2id hash) shown at /authorize.
- *  - redirect URIs: claude.ai / claude.com callbacks + loopback only
+ *  - redirect URIs: the hosted callbacks listed in MCP_REDIRECT_URIS (exact match) + loopback only
  *  - access tokens ~1 h, refresh tokens ~30 d, rotated on every use, stored as SHA-256 hashes
  *  - replaying a rotated refresh token or a used authorization code revokes the client's tokens
  *  - 5 failed passphrases in 15 minutes locks sign-in for 15 minutes (single user, so a global lock)
@@ -36,11 +36,10 @@ export const FAILURE_WINDOW_SEC = 15 * 60;
 const MAX_CLIENTS = 500;
 const SCOPE = "mcp";
 
-const FIXED_REDIRECTS = new Set(["https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"]);
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-/** Allowed redirect URIs: Claude's hosted callbacks (exact) and loopback on any port (RFC 8252). */
-export function isAllowedRedirect(uri: string): boolean {
+/** Allowed redirect URIs: the configured hosted callbacks (exact) and loopback on any port (RFC 8252). */
+export function isAllowedRedirect(uri: string, hosted: readonly string[]): boolean {
   let u: URL;
   try {
     u = new URL(uri);
@@ -48,7 +47,7 @@ export function isAllowedRedirect(uri: string): boolean {
     return false;
   }
   if (u.username || u.password || u.hash) return false;
-  if (FIXED_REDIRECTS.has(uri)) return true;
+  if (hosted.includes(uri)) return true;
   return u.protocol === "http:" && LOOPBACK_HOSTS.has(u.hostname);
 }
 
@@ -68,6 +67,8 @@ export interface ProviderOptions {
   /** URL of the protected MCP endpoint (the OAuth `resource`). */
   mcpResource: URL;
   passphraseHash: string;
+  /** Hosted OAuth callbacks of the MCP clients allowed to connect, matched exactly. */
+  redirectUris: readonly string[];
   verifyPassphrase?: (passphrase: string, hash: string) => Promise<boolean>;
 }
 
@@ -109,7 +110,7 @@ export class MediaOAuthProvider implements OAuthServerProvider {
   ): OAuthClientInformationFull {
     const uris = client.redirect_uris;
     if (!uris.length) throw new InvalidClientMetadataError("redirect_uris is required");
-    const bad = uris.find((u) => !isAllowedRedirect(u));
+    const bad = uris.find((u) => !isAllowedRedirect(u, this.opts.redirectUris));
     if (bad !== undefined) throw new InvalidClientMetadataError("redirect_uri is not allowed for this server");
     const grants = client.grant_types ?? ["authorization_code", "refresh_token"];
     if (grants.some((g) => g !== "authorization_code" && g !== "refresh_token"))
@@ -373,7 +374,7 @@ export function loginRouter(provider: MediaOAuthProvider): Router {
       return;
     }
     if (r.reason === "expired") {
-      sendHtml(res, 400, simplePage("This sign-in request expired. Start the connection again from Claude."));
+      sendHtml(res, 400, simplePage("This sign-in request expired. Start the connection again from your app."));
       return;
     }
     if (r.reason === "locked") {

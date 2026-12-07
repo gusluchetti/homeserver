@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import http from "node:http";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { Config } from "../src/config.js";
+import { DEFAULT_REDIRECT_URIS, loadConfig, type Config } from "../src/config.js";
 import { openDb } from "../src/db.js";
 import { isAllowedRedirect, MAX_FAILURES, MediaOAuthProvider } from "../src/oauth.js";
 import { createApp, createBackends } from "../src/server.js";
@@ -11,6 +11,9 @@ import { fx, mockFetch } from "./helpers.js";
 
 const PASS = "correct horse battery staple";
 const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
+/** A second MCP client's hosted callback, as MCP_REDIRECT_URIS would add it. */
+const OTHER_CLIENT = "https://other-ai.example/oauth/callback";
+const HOSTED = [...DEFAULT_REDIRECT_URIS, OTHER_CLIENT];
 
 let base = "";
 let server: http.Server;
@@ -22,9 +25,9 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(server.address() as any).port}`;
   const hash = await Bun.password.hash(PASS, { algorithm: "argon2id", memoryCost: 1024, timeCost: 1 });
   const svc = { url: "http://x", apiKey: "k" };
-  const config: Config = { port: 0, publicBaseUrl: new URL(base), stateDir: "", timezone: "UTC", sonarr: svc, radarr: svc, jellyfin: svc, lidarr: svc, prowlarr: svc, homestats: svc, passphraseHash: hash, dailyRequestLimit: 10 };
+  const config: Config = { port: 0, publicBaseUrl: new URL(base), stateDir: "", timezone: "UTC", sonarr: svc, radarr: svc, jellyfin: svc, lidarr: svc, prowlarr: svc, homestats: svc, passphraseHash: hash, redirectUris: HOSTED, dailyRequestLimit: 10 };
   db = openDb(":memory:");
-  const provider = new MediaOAuthProvider(db, { mcpResource: new URL("/mcp", base), passphraseHash: hash });
+  const provider = new MediaOAuthProvider(db, { mcpResource: new URL("/mcp", base), passphraseHash: hash, redirectUris: HOSTED });
   const f = mockFetch({
     "GET /api/v3/series/lookup": fx("sonarr-lookup-monster"),
     "GET /api/v3/movie/lookup": fx("radarr-lookup-monster"),
@@ -93,7 +96,16 @@ describe("redirect allowlist", () => {
     ["https://user@claude.ai/api/mcp/auth_callback", false],
     ["javascript:alert(1)", false],
     ["not a url", false],
-  ])("%s -> %p", (uri, ok) => expect(isAllowedRedirect(uri)).toBe(ok));
+    [OTHER_CLIENT, true],
+    ["https://other-ai.example/elsewhere", false],
+  ])("%s -> %p", (uri, ok) => expect(isAllowedRedirect(uri, HOSTED)).toBe(ok));
+
+  test("MCP_REDIRECT_URIS replaces the default list; unset means Claude's callbacks; only https URLs are accepted", () => {
+    const env = { PUBLIC_BASE_URL: "https://mcp.example", SONARR_URL: "u", SONARR_API_KEY: "k", RADARR_URL: "u", RADARR_API_KEY: "k", JELLYFIN_URL: "u", JELLYFIN_API_KEY: "k", LIDARR_URL: "u", LIDARR_API_KEY: "k", PROWLARR_URL: "u", PROWLARR_API_KEY: "k", HOMESTATS_URL: "u", HOMESTATS_TOKEN: "k", MCP_PASSPHRASE_HASH: "h" };
+    expect(loadConfig(env).redirectUris).toEqual(DEFAULT_REDIRECT_URIS);
+    expect(loadConfig({ ...env, MCP_REDIRECT_URIS: ` ${OTHER_CLIENT} , https://b.example/cb ` }).redirectUris).toEqual([OTHER_CLIENT, "https://b.example/cb"]);
+    for (const bad of ["http://other-ai.example/cb", "https://user@other-ai.example/cb", "not a url"]) expect(() => loadConfig({ ...env, MCP_REDIRECT_URIS: bad })).toThrow("MCP_REDIRECT_URIS");
+  });
 });
 
 describe("discovery", () => {
@@ -120,9 +132,10 @@ describe("discovery", () => {
 });
 
 describe("dynamic client registration", () => {
-  test("accepts Claude and loopback redirects, rejects anything else", async () => {
+  test("accepts configured and loopback redirects, rejects anything else", async () => {
     expect((await register(REDIRECT)).status).toBe(201);
     expect((await register("http://localhost:3118/callback")).status).toBe(201);
+    expect((await register(OTHER_CLIENT)).status).toBe(201);
     for (const bad of ["https://evil.example/cb", "http://localhost.evil.com/cb", "https://claude.ai/elsewhere"]) {
       const r = await register(bad);
       expect(r.status).toBe(400);

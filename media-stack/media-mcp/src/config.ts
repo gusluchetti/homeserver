@@ -19,6 +19,8 @@ export interface Config {
   /** Jellyfin user for next_up / mark_watched (default: first administrator). */
   jellyfinUser?: string;
   passphraseHash: string;
+  /** Hosted OAuth callbacks of the MCP clients allowed to connect (loopback clients are always allowed). */
+  redirectUris: string[];
   dailyRequestLimit: number;
 }
 
@@ -38,6 +40,20 @@ const REQUIRED = [
   "HOMESTATS_TOKEN",
   "MCP_PASSPHRASE_HASH",
 ] as const;
+
+/** Used when MCP_REDIRECT_URIS is not set: Claude's hosted callbacks. */
+export const DEFAULT_REDIRECT_URIS = ["https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"];
+
+/** MCP_REDIRECT_URIS: comma-separated https URLs, without credentials or a fragment. */
+function redirectUris(raw: string | undefined): string[] {
+  const uris = (raw ?? "").split(",").map((u) => u.trim()).filter(Boolean);
+  if (!uris.length) return DEFAULT_REDIRECT_URIS;
+  for (const uri of uris) {
+    const u = URL.canParse(uri) ? new URL(uri) : null;
+    if (u?.protocol !== "https:" || u.username || u.password || u.hash) throw new Error("MCP_REDIRECT_URIS must be a comma-separated list of https URLs");
+  }
+  return uris;
+}
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   const missing = REQUIRED.filter((k) => !env[k]?.trim());
@@ -64,6 +80,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     homestats: { url: get("HOMESTATS_URL"), apiKey: get("HOMESTATS_TOKEN") },
     jellyfinUser: env.JELLYFIN_USER?.trim() || undefined,
     passphraseHash: get("MCP_PASSPHRASE_HASH"),
+    redirectUris: redirectUris(env.MCP_REDIRECT_URIS),
     dailyRequestLimit: limit,
   };
 }
