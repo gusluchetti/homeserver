@@ -8,6 +8,7 @@ const db = openDb(`${config.stateDir}/media-mcp.db`);
 const provider = new MediaOAuthProvider(db, {
   mcpResource: new URL("/mcp", config.publicBaseUrl),
   passphraseHash: config.passphraseHash,
+  redirectUris: config.redirectUris,
 });
 provider.prune();
 setInterval(() => provider.prune(), 60 * 60 * 1000).unref();
