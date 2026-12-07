@@ -1,4 +1,4 @@
-import { clean } from "../sanitize.js";
+import { clean, foldTitle, type Coerced } from "../sanitize.js";
 import { JsonClient, type ClientOptions } from "./http.js";
 
 export interface RecentItem {
@@ -45,8 +45,41 @@ export type LibraryRow =
   | { title: string; year: number | null; episodes: number; seasons: string; unwatched: number }
   | { artist: string; album: string; year: number | null; tracks: number };
 
-const epCode = (i: any) => `S${String(i.ParentIndexNumber ?? 0).padStart(2, "0")}E${String(i.IndexNumber ?? 0).padStart(2, "0")}`;
-const normTitle = (t: string) => t.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "");
+/** A Jellyfin BaseItemDto: the fields read here. */
+interface RawItem {
+  Id?: string;
+  Name?: Coerced | null;
+  Type?: string;
+  SeriesId?: string;
+  SeriesName?: string | null;
+  AlbumId?: string | null;
+  AlbumArtist?: string | null;
+  AlbumArtists?: { Name?: string | null }[] | null;
+  ParentIndexNumber?: Coerced | null;
+  IndexNumber?: Coerced | null;
+  ProductionYear?: number | null;
+  DateCreated?: string | null;
+  UserData?: { PlayedPercentage?: number | null; Played?: boolean } | null;
+  ProviderIds?: { Tmdb?: Coerced | null } | null;
+}
+
+type RawItems<T = RawItem> = { Items?: T[]; TotalRecordCount?: Coerced } | null;
+
+interface RawUser {
+  Id?: string;
+  Name?: string;
+  Policy?: { IsAdministrator?: boolean } | null;
+}
+
+interface RawSession {
+  UserName?: string | null;
+  DeviceName?: string | null;
+  Client?: string | null;
+  NowPlayingItem?: RawItem | null;
+  PlayState?: { IsPaused?: boolean } | null;
+}
+
+const epCode = (i: RawItem) => `S${String(i.ParentIndexNumber ?? 0).padStart(2, "0")}E${String(i.IndexNumber ?? 0).padStart(2, "0")}`;
 
 export class JellyfinClient extends JsonClient {
   private userId: string | null = null;
@@ -57,9 +90,10 @@ export class JellyfinClient extends JsonClient {
   }
 
   async resolveUser(): Promise<{ id: string; name: string }> {
-    const users = (await this.request<any[]>("GET", "/Users")) ?? [];
-    const u = this.user ? users.find((x) => String(x.Name).toLowerCase() === this.user!.toLowerCase()) : users.find((x) => x.Policy?.IsAdministrator) ?? users[0];
-    if (!u) throw new Error(this.user ? `Jellyfin user "${this.user}" not found` : "Jellyfin has no users");
+    const users = await this.list<RawUser>("/Users");
+    const name = this.user;
+    const u = name ? users.find((x) => String(x.Name).toLowerCase() === name.toLowerCase()) : (users.find((x) => x.Policy?.IsAdministrator) ?? users[0]);
+    if (!u) throw new Error(name ? `Jellyfin user "${name}" not found` : "Jellyfin has no users");
     this.userId = String(u.Id);
     return { id: this.userId, name: clean(u.Name, 60) };
   }
@@ -72,17 +106,18 @@ export class JellyfinClient extends JsonClient {
   async upNext(limit: number): Promise<WatchItem[]> {
     const userId = await this.uid();
     const [resume, next] = await Promise.all([
-      this.request<{ Items?: any[] }>("GET", "/UserItems/Resume", { userId, Limit: limit, MediaTypes: "Video", Fields: "SeriesName" }),
-      this.request<{ Items?: any[] }>("GET", "/Shows/NextUp", { userId, limit, enableResumable: "false", enableRewatching: "false", fields: "SeriesName" }),
+      this.request<RawItems>("GET", "/UserItems/Resume", { query: { userId, Limit: limit, MediaTypes: "Video", Fields: "SeriesName" } }),
+      this.request<RawItems>("GET", "/Shows/NextUp", { query: { userId, limit, enableResumable: "false", enableRewatching: "false", fields: "SeriesName" } }),
     ]);
     const out: WatchItem[] = [];
     for (const i of resume?.Items ?? []) {
+      const pct = i.UserData?.PlayedPercentage;
       out.push({
         kind: "resume",
         show: i.SeriesName ? clean(i.SeriesName, 120) : null,
         title: clean(i.Name, 160),
         episode: i.Type === "Episode" ? epCode(i) : null,
-        progressPct: typeof i.UserData?.PlayedPercentage === "number" ? Math.round(i.UserData.PlayedPercentage) : null,
+        progressPct: typeof pct === "number" ? Math.round(pct) : null,
       });
     }
     for (const i of next?.Items ?? []) {
@@ -93,22 +128,19 @@ export class JellyfinClient extends JsonClient {
 
   /** Movies/series whose title matches; exact (normalised) title matches first. */
   async findTitle(query: string): Promise<WatchTarget[]> {
-    const r = await this.request<{ Items?: any[] }>("GET", "/Items", {
-      Recursive: "true",
-      SearchTerm: query,
-      IncludeItemTypes: "Movie,Series",
-      Fields: "ProductionYear",
-      Limit: 10,
+    // IncludeItemTypes limits Type to these two.
+    const r = await this.request<RawItems<RawItem & { Type: WatchTarget["type"] }>>("GET", "/Items", {
+      query: { Recursive: "true", SearchTerm: query, IncludeItemTypes: "Movie,Series", Fields: "ProductionYear", Limit: 10 },
     });
     const all: WatchTarget[] = (r?.Items ?? []).map((i) => ({ id: String(i.Id), type: i.Type, title: clean(i.Name, 160), year: i.ProductionYear ?? null }));
-    const exact = all.filter((t) => normTitle(t.title) === normTitle(query));
+    const exact = all.filter((t) => foldTitle(t.title) === foldTitle(query));
     return exact.length ? exact : all;
   }
 
   /** Episode ids of a series (only episodes that exist in the library), optionally limited to a season / up to an episode. */
   async episodes(seriesId: string, scope: { season?: number; episode?: number; through?: boolean }): Promise<{ id: string; code: string; played: boolean }[]> {
     const userId = await this.uid();
-    const r = await this.request<{ Items?: any[] }>("GET", `/Shows/${encodeURIComponent(seriesId)}/Episodes`, { userId, isMissing: "false", enableUserData: "true" });
+    const r = await this.request<RawItems>("GET", `/Shows/${encodeURIComponent(seriesId)}/Episodes`, { query: { userId, isMissing: "false", enableUserData: "true" } });
     return (r?.Items ?? [])
       .filter((e) => {
         const s = Number(e.ParentIndexNumber ?? 0);
@@ -123,18 +155,13 @@ export class JellyfinClient extends JsonClient {
 
   async setPlayed(itemId: string, played: boolean): Promise<void> {
     const userId = await this.uid();
-    await this.request(played ? "POST" : "DELETE", `/UserPlayedItems/${encodeURIComponent(itemId)}`, { userId });
+    await this.request(played ? "POST" : "DELETE", `/UserPlayedItems/${encodeURIComponent(itemId)}`, { query: { userId } });
   }
 
   /** Latest additions: movies, and episodes grouped by show. */
   async recentlyAdded(limit: number): Promise<RecentItem[]> {
-    const r = await this.request<{ Items?: any[] }>("GET", "/Items", {
-      Recursive: "true",
-      SortBy: "DateCreated",
-      SortOrder: "Descending",
-      IncludeItemTypes: "Movie,Episode",
-      Fields: "DateCreated",
-      Limit: Math.min(200, limit * 8),
+    const r = await this.request<RawItems>("GET", "/Items", {
+      query: { Recursive: "true", SortBy: "DateCreated", SortOrder: "Descending", IncludeItemTypes: "Movie,Episode", Fields: "DateCreated", Limit: Math.min(200, limit * 8) },
     });
     const out: RecentItem[] = [];
     const shows = new Map<string, { item: RecentItem; n: number; latest: string }>();
@@ -151,7 +178,7 @@ export class JellyfinClient extends JsonClient {
         g.item.detail = `${g.n} new episodes (latest ${g.latest})`;
       } else if (out.length < limit) {
         // Items arrive newest first, so the first episode seen is the latest one.
-        const latest = `S${String(i.ParentIndexNumber ?? 0).padStart(2, "0")}E${String(i.IndexNumber ?? 0).padStart(2, "0")}`;
+        const latest = epCode(i);
         const item: RecentItem = { type: "Series", title: show, detail: `1 new episode (${latest})`, added: i.DateCreated ?? "" };
         shows.set(show, { item, n: 1, latest });
         out.push(item);
@@ -167,8 +194,8 @@ export class JellyfinClient extends JsonClient {
   async library(kind: LibraryKind): Promise<LibraryRow[]> {
     const userId = await this.uid();
     const items = async (type: string, extra: Record<string, string> = {}) =>
-      (await this.request<{ Items?: any[] }>("GET", "/Items", { userId, Recursive: "true", IncludeItemTypes: type, EnableImages: "false", ...extra }))?.Items ?? [];
-    const yr = (i: any) => (typeof i.ProductionYear === "number" ? i.ProductionYear : null);
+      (await this.request<RawItems>("GET", "/Items", { query: { userId, Recursive: "true", IncludeItemTypes: type, EnableImages: "false", ...extra } }))?.Items ?? [];
+    const yr = (i: RawItem) => (typeof i.ProductionYear === "number" ? i.ProductionYear : null);
     const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title);
 
     if (kind === "movies") {
@@ -176,9 +203,10 @@ export class JellyfinClient extends JsonClient {
     }
     if (kind === "tv") {
       const [series, eps] = await Promise.all([items("Series"), items("Episode", { IsMissing: "false" })]);
-      const per = new Map<string, { seasons: Map<number, number>; unwatched: number }>();
+      const per = new Map<string | undefined, { seasons: Map<number, number>; unwatched: number }>();
       for (const e of eps) {
-        const p = per.get(e.SeriesId) ?? per.set(e.SeriesId, { seasons: new Map(), unwatched: 0 }).get(e.SeriesId)!;
+        const p = per.get(e.SeriesId) ?? { seasons: new Map<number, number>(), unwatched: 0 };
+        per.set(e.SeriesId, p);
         const s = Number(e.ParentIndexNumber ?? 0);
         p.seasons.set(s, (p.seasons.get(s) ?? 0) + 1);
         if (!e.UserData?.Played) p.unwatched += 1;
@@ -198,7 +226,7 @@ export class JellyfinClient extends JsonClient {
         .sort(byTitle);
     }
     const [albums, tracks] = await Promise.all([items("MusicAlbum", { Fields: "AlbumArtist" }), items("Audio")]);
-    const count = new Map<string, number>();
+    const count = new Map<string | undefined, number>();
     for (const t of tracks) if (t.AlbumId) count.set(t.AlbumId, (count.get(t.AlbumId) ?? 0) + 1);
     return albums
       .map((a) => ({ artist: clean(a.AlbumArtist ?? a.AlbumArtists?.[0]?.Name ?? "", 120), album: clean(a.Name, 160), year: yr(a), tracks: count.get(a.Id) ?? 0 }))
@@ -206,16 +234,19 @@ export class JellyfinClient extends JsonClient {
   }
 
   async nowPlaying(): Promise<Session[]> {
-    const s = await this.request<any[]>("GET", "/Sessions");
-    return (s ?? [])
-      .filter((x) => x.NowPlayingItem)
-      .map((x) => ({
-        user: clean(x.UserName, 60),
-        device: clean(x.DeviceName, 60),
-        client: clean(x.Client, 40),
-        playing: clean(x.NowPlayingItem.SeriesName ? `${x.NowPlayingItem.SeriesName} - ${x.NowPlayingItem.Name}` : x.NowPlayingItem.Name, 160),
-        paused: !!x.PlayState?.IsPaused,
-      }));
+    return (await this.list<RawSession>("/Sessions")).flatMap((x) => {
+      const item = x.NowPlayingItem;
+      if (!item) return [];
+      return [
+        {
+          user: clean(x.UserName, 60),
+          device: clean(x.DeviceName, 60),
+          client: clean(x.Client, 40),
+          playing: clean(item.SeriesName ? `${item.SeriesName} - ${item.Name}` : item.Name, 160),
+          paused: !!x.PlayState?.IsPaused,
+        },
+      ];
+    });
   }
 
   /**
@@ -227,42 +258,24 @@ export class JellyfinClient extends JsonClient {
     type: "movie" | "tv",
     q: { tmdbId: number; titles: string[]; year: number | null },
   ): Promise<LibraryMatch> {
-    const norm = (t: string) => t.toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, "");
-    const wanted = new Set(q.titles.filter(Boolean).map(norm));
-    const seen = new Map<string, any>();
-    for (const term of [...new Set(q.titles.filter(Boolean))].slice(0, 2)) {
-      const r = await this.request<{ Items?: any[] }>("GET", "/Items", {
-        Recursive: "true",
-        SearchTerm: term,
-        IncludeItemTypes: type === "movie" ? "Movie" : "Series",
-        Fields: "ProviderIds,ProductionYear",
-        Limit: 20,
-      });
-      for (const i of r?.Items ?? []) seen.set(i.Id, i);
-    }
-    const items = [...seen.values()];
-    let matchedBy: "tmdb" | "title" = "tmdb";
-    let item = items.find((i) => String(i.ProviderIds?.Tmdb ?? "") === String(q.tmdbId));
-    if (!item) {
-      matchedBy = "title";
-      item = items.find(
-        (i) =>
-          wanted.has(norm(String(i.Name ?? ""))) &&
-          !i.ProviderIds?.Tmdb &&
-          (q.year === null || !i.ProductionYear || Math.abs(Number(i.ProductionYear) - q.year) <= 1),
-      );
-    }
+    const wanted = new Set(q.titles.filter(Boolean).map((t) => foldTitle(t)));
+    const items = await this.titleSearch(type === "movie" ? "Movie" : "Series", q.titles);
+    const byTmdb = items.find((i) => String(i.ProviderIds?.Tmdb ?? "") === String(q.tmdbId));
+    const sameYear = (i: RawItem) => q.year === null || !i.ProductionYear || Math.abs(i.ProductionYear - q.year) <= 1;
+    const item = byTmdb ?? items.find((i) => wanted.has(foldTitle(String(i.Name ?? ""))) && !i.ProviderIds?.Tmdb && sameYear(i));
     if (!item) return { inLibrary: false };
+    const matchedBy = byTmdb ? "tmdb" : "title";
     if (type === "movie") return { inLibrary: true, matchedBy };
-    // Only episodes that have a file (IsMissing=false), grouped by season, so a stray season is never
-    // mistaken for the one the user asked about.
-    const eps = await this.request<{ Items?: any[]; TotalRecordCount?: number }>("GET", "/Items", {
-      Recursive: "true",
-      ParentId: item.Id,
-      IncludeItemTypes: "Episode",
-      IsMissing: "false",
-      Fields: "ParentIndexNumber",
-      Limit: 5000,
+    return { inLibrary: true, ...(await this.episodeCounts(item.Id)), matchedBy };
+  }
+
+  /**
+   * Only episodes that have a file (IsMissing=false), grouped by season, so a stray season is never mistaken for
+   * the one the user asked about.
+   */
+  private async episodeCounts(seriesId: string | undefined): Promise<Required<Pick<LibraryMatch, "episodes" | "seasons">>> {
+    const eps = await this.request<RawItems>("GET", "/Items", {
+      query: { Recursive: "true", ParentId: seriesId, IncludeItemTypes: "Episode", IsMissing: "false", Fields: "ParentIndexNumber", Limit: 5000 },
     });
     const bySeason = new Map<number, number>();
     for (const e of eps?.Items ?? []) {
@@ -270,6 +283,16 @@ export class JellyfinClient extends JsonClient {
       if (Number.isInteger(n)) bySeason.set(n, (bySeason.get(n) ?? 0) + 1);
     }
     const seasons = [...bySeason].sort((a, b) => a[0] - b[0]).map(([season, episodes]) => ({ season, episodes }));
-    return { inLibrary: true, episodes: Number(eps?.TotalRecordCount ?? eps?.Items?.length ?? 0), seasons, matchedBy };
+    return { episodes: Number(eps?.TotalRecordCount ?? eps?.Items?.length ?? 0), seasons };
+  }
+
+  /** Items found by searching for the first two distinct titles, each item once. */
+  private async titleSearch(itemType: "Movie" | "Series", titles: string[]): Promise<RawItem[]> {
+    const seen = new Map<string | undefined, RawItem>();
+    for (const term of [...new Set(titles.filter(Boolean))].slice(0, 2)) {
+      const r = await this.request<RawItems>("GET", "/Items", { query: { Recursive: "true", SearchTerm: term, IncludeItemTypes: itemType, Fields: "ProviderIds,ProductionYear", Limit: 20 } });
+      for (const i of r?.Items ?? []) seen.set(i.Id, i);
+    }
+    return [...seen.values()];
   }
 }

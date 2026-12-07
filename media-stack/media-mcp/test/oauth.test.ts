@@ -49,7 +49,7 @@ async function register(redirect = REDIRECT) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ client_name: "Claude", redirect_uris: [redirect], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }),
   });
-  return { status: r.status, body: (await r.json()) as any };
+  return { status: r.status, body: await r.json() };
 }
 
 async function startAuthorize(clientId: string, challenge: string, redirect = REDIRECT, extra: Record<string, string> = {}) {
@@ -157,7 +157,7 @@ describe("authorization code flow", () => {
     // replaying the rotated token fails with invalid_grant and burns the new tokens too
     const replay = await tokenReq({ grant_type: "refresh_token", refresh_token: tok.refresh_token, client_id: f.clientId });
     expect(replay.status).toBe(400);
-    expect(((await replay.json()) as any).error).toBe("invalid_grant");
+    expect((await replay.json()).error).toBe("invalid_grant");
     const dead = await fetch(`${base}/mcp`, { method: "POST", headers: { Authorization: `Bearer ${tok2.access_token}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" }, body: "{}" });
     expect(dead.status).toBe(401);
   });
@@ -167,7 +167,7 @@ describe("authorization code flow", () => {
     const f = await fullFlow();
     const r = await exchange({ ...f, verifier: b64url(randomBytes(32)) });
     expect(r.status).toBe(400);
-    expect(((await r.json()) as any).error).toBe("invalid_grant");
+    expect((await r.json()).error).toBe("invalid_grant");
   });
 
   test("an authorization code works once; reuse is rejected", async () => {

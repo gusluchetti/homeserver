@@ -1,4 +1,6 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
 import { DockerCollector, isUp, parseHealth, type ContainerSample } from "../src/collect/docker.js";
 import { cpuPercent, parseMeminfo, parseNvidiaSmi, parseProcStat, type HostSample } from "../src/collect/host.js";
 import { MediaCollector, parseSessions, type Play } from "../src/collect/media.js";
@@ -18,7 +20,7 @@ describe("time", () => {
     const { start, end } = dayRange(TZ, "2026-12-01");
     expect(new Date(start * 1000).toISOString()).toBe("2026-12-01T03:00:00.000Z");
     expect(end - start).toBe(86400);
-    expect(localToUtc(TZ, 2026, 12, 7, 8)).toBe(Date.parse("2026-12-07T11:00:00Z") / 1000);
+    expect(localToUtc(TZ, { y: 2026, m: 12, d: 7 }, 8)).toBe(Date.parse("2026-12-07T11:00:00Z") / 1000);
   });
   test("previous week is Monday..Sunday", () => {
     // Wednesday 2026-12-02
@@ -117,12 +119,12 @@ function harness() {
       { itemId: "m1", ts: Date.parse("2026-12-01T20:00:00Z") / 1000, kind: "Movie", title: "Perfect Days", series: null },
       { itemId: "e1", ts: Date.parse("2026-12-01T21:00:00Z") / 1000, kind: "Episode", title: "S01E01 Pilot", series: "Pluribus" },
     ],
-    requests: async () => [{ id: 1, ts: Date.parse("2026-12-01T19:00:00Z") / 1000, kind: "movie", title: "Perfect Days", status: "completed", requestedBy: "temakii" }],
+    requests: async () => [{ id: 1, ts: Date.parse("2026-12-01T19:00:00Z") / 1000, kind: "movie", title: "Perfect Days", status: "completed" }],
     dirSizes: async () => [{ name: "tv", bytes: 100e9, files: 10 }],
     files: async () => ({ books: { total: 3, added: ["Dune"] }, share: { gb: 12.5, folders: [{ name: "data", gb: 12 }, { name: "appdata", gb: 0.5 }] } }),
   };
   const m = new Monitor({ db, sources, mail: async (x) => void sent.push(x), timezone: TZ, downMinutes: 10, diskFreePct: 10, weekly: { weekday: 1, hour: 8 }, log: () => {} });
-  return { db, sent, state, m };
+  return { db, sent, state, m, sources };
 }
 
 const T0 = Date.parse("2026-12-01T12:00:00Z") / 1000; // Tuesday 09:00 local
@@ -187,6 +189,40 @@ describe("monitor", () => {
     expect(weekly[0]?.subject).toBe("[homeserver] Weekly report 2026-11-30 to 2026-12-06");
     expect(weekly[0]?.html).toContain("home server");
   });
+
+  test("a weekly report that fails to send is retried hourly, not every minute", async () => {
+    const db = openDb(":memory:");
+    const base = harness();
+    let tries = 0;
+    let failing = true;
+    const sent: Mail[] = [];
+    const mail = async (x: Mail) => {
+      if (!x.subject.includes("Weekly")) return;
+      tries++;
+      if (failing) throw new Error("resend down");
+      sent.push(x);
+    };
+    const sources: Sources = { ...base.sources, files: async () => ({ books: { total: 0, added: [] }, share: { gb: 0, folders: [] } }) };
+    const m = new Monitor({ db, sources, mail, timezone: TZ, downMinutes: 10, diskFreePct: 10, weekly: { weekday: 1, hour: 8 }, log: () => {} });
+    const sun = Date.parse("2026-12-06T15:00:00Z") / 1000;
+    for (let i = 0; i < 3; i++) await m.tick(sun + i * 60); // data in the week being reported
+    const mon0800 = Date.parse("2026-12-07T11:00:00Z") / 1000;
+    for (let i = 0; i < 30; i++) await m.tick(mon0800 + i * 60);
+    expect(tries).toBe(1);
+    failing = false;
+    await m.tick(mon0800 + 3600);
+    expect(tries).toBe(2);
+    expect(sent).toHaveLength(1);
+    await m.tick(mon0800 + 3660);
+    expect(tries).toBe(2);
+  });
+
+  test("a gap of up to three minutes still counts fully as uptime", async () => {
+    const { m, db } = harness();
+    await m.tick(T0);
+    await m.tick(T0 + 170);
+    expect(db.query("SELECT interval_s FROM host_samples WHERE ts = ?").get(T0 + 170)).toEqual({ interval_s: 170 });
+  });
 });
 
 describe("report", () => {
@@ -198,7 +234,7 @@ describe("report", () => {
     state.plays = [];
     state.containers = [ctr("jellyfin", false), ctr("sonarr"), ctr("qbittorrent", true, { rx: 100e6 })];
     for (let i = 120; i < 140; i++) await m.tick(start + i * 60);
-    const r = buildReport(db, TZ, "2026-12-01", "2026-12-01", start + 140 * 60);
+    const r = buildReport(db, { tz: TZ, from: "2026-12-01", to: "2026-12-01", now: start + 140 * 60 });
     expect(r.host.uptimePct).toBe(100);
     expect(r.host.cpu.avg).toBe(20);
     expect(r.watching.hours).toBe(2);
@@ -218,9 +254,41 @@ describe("report", () => {
     state.plays = [{ user: "u", device: "d", client: "c", kind: "Movie", title: "<script>x</script>", series: null, itemId: "x", method: "direct", paused: false }];
     await m.tick(T0);
     await m.tick(T0 + 60);
-    const html = renderHtml(buildReport(db, TZ, "2026-12-01", "2026-12-01", T0 + 120));
+    const html = renderHtml(buildReport(db, { tz: TZ, from: "2026-12-01", to: "2026-12-01", now: T0 + 120 }));
     expect(html).not.toContain("<script>");
     expect(html).toContain("&lt;script&gt;");
+  });
+});
+
+describe("api: Docker unreachable", () => {
+  test("old container rows are flagged stale while the host sample is fresh", async () => {
+    const db = openDb(":memory:");
+    const t = Math.floor(Date.now() / 1000);
+    db.run("INSERT INTO host_samples (ts, interval_s, cpu) VALUES (?, 60, 10)", [t]);
+    db.run("INSERT INTO container_samples (ts, name, state, up) VALUES (?, 'jellyfin', 'running', 1)", [t - 3600]);
+    const now = await createHandler(db, TZ, "t".repeat(40))(new Request("http://x/api/now", { headers: { Authorization: `Bearer ${"t".repeat(40)}` } })).json();
+    expect(now).toMatchObject({ stale: false, containersStale: true });
+  });
+});
+
+describe("report edge cases", () => {
+  test("busiest hour is n/a, never (null%), when no CPU was sampled", () => {
+    const db = openDb(":memory:");
+    const { start } = dayRange(TZ, "2026-12-01");
+    db.run("INSERT INTO host_hourly (hour, samples, minutes) VALUES (?, 60, 60)", [start + 3600]);
+    const r = buildReport(db, { tz: TZ, from: "2026-12-01", to: "2026-12-01", now: start + 86400 });
+    expect(r.host.cpu.busiestHour).toBeNull();
+    expect(renderText(r)).not.toContain("null%");
+  });
+  test("a database with the old requested_by column is migrated", () => {
+    const path = `${import.meta.dir}/.migrate-${process.pid}.db`;
+    const old = new Database(path, { create: true });
+    old.exec("CREATE TABLE requests (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, status TEXT, requested_by TEXT); INSERT INTO requests VALUES (1, 1, 'movie', 'Dune', 'completed', '');");
+    old.close();
+    const db = openDb(path);
+    expect(db.query("SELECT * FROM requests").get()).toEqual({ id: 1, ts: 1, kind: "movie", title: "Dune", status: "completed" });
+    db.close();
+    for (const f of [path, `${path}-wal`, `${path}-shm`]) rmSync(f, { force: true });
   });
 });
 
@@ -236,6 +304,7 @@ describe("api", () => {
     const auth = { headers: { Authorization: `Bearer ${token}` } };
     const now = await h(new Request("http://x/api/now", auth)).json();
     expect(now.containers).toHaveLength(3);
+    expect(now.containersStale).toBe(false);
     const bad = h(new Request("http://x/api/report?date=2026-13-01", auth));
     expect(bad.status).toBe(400);
     const rep = await h(new Request("http://x/api/report?date=2026-12-01", auth)).json();
@@ -289,7 +358,7 @@ describe("empty range", () => {
   test("a week with no samples says so and is not emailed", async () => {
     const { m, sent, db } = harness();
     await m.tick(T0);
-    const r = buildReport(db, TZ, "2026-11-23", "2026-11-29", T0 + 60);
+    const r = buildReport(db, { tz: TZ, from: "2026-11-23", to: "2026-11-29", now: T0 + 60 });
     expect(r.range.hasData).toBe(false);
     expect(r.range.coveredFrom).toBeNull();
     expect(renderText(r)).toContain("No data for these days");

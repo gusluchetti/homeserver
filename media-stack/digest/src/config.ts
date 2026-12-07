@@ -50,13 +50,13 @@ export function parseDays(spec: string | undefined): number[] {
   if (!days.length || days.some((d) => !Number.isInteger(d) || d < 1 || d > 7)) {
     throw new Error("DIGEST_DAYS must be ISO weekdays 1-7 separated by commas, e.g. 2,4");
   }
-  return [...new Set(days)].sort();
+  return [...new Set(days)].sort((a, b) => a - b);
 }
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   const missing = REQUIRED.filter((k) => !env[k]?.trim());
   if (missing.length) throw new Error(`Missing required environment variables: ${missing.join(", ")}`);
-  const get = (k: (typeof REQUIRED)[number]) => env[k]!.trim();
+  const get = (k: (typeof REQUIRED)[number]) => (env[k] ?? "").trim();
   const hour = Number(env.DIGEST_HOUR?.trim() || 8);
   if (!Number.isInteger(hour) || hour < 0 || hour > 23) throw new Error("DIGEST_HOUR must be an hour 0-23");
   const url = get("MINIFLUX_URL").replace(/\/+$/, "");

@@ -58,6 +58,16 @@ drive and the iPhone Files app can connect to it.
 
 Two ports are forwarded on the router: `TORRENT_PORT` for qBittorrent and `SLSK_PORT` for Soulseek.
 
+### checks
+
+The three TypeScript apps (`media-mcp`, `homestats`, `digest`) share one strict lint config, `media-stack/.oxlintrc.json`
+(Oxlint with type-aware rules: no `any`, no non-null `!`, exhaustive switches, limits on complexity, function and file
+size). Lint, type check and tests for all three:
+
+```bash
+cd media-stack && bun install && bun run check
+```
+
 ## secrets
 
 Each stack has a `.env.example`. Copy it to `.env` and fill it in. For ASF, copy `asf/config.example/`

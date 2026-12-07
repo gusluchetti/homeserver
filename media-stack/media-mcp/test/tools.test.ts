@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -88,15 +88,15 @@ async function connect(deps: Deps) {
 }
 
 describe("tool catalogue", () => {
-  test("exposes exactly the seventeen tools with correct annotations", async () => {
+  test("exposes exactly the sixteen tools with correct annotations", async () => {
     const { client } = await connect(setup().deps);
     const { tools } = await client.listTools();
     const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
     expect(Object.keys(byName).sort()).toEqual([
       "disk_usage", "get_queue", "get_status", "grab_release", "list_library", "list_releases", "mark_watched", "next_up", "now_playing", "recently_added",
-      "request_album", "request_media", "retry_search", "search_media", "search_music", "server_stats", "why_stuck",
+      "request_album", "request_media", "retry_search", "search_media", "search_music", "server_stats",
     ]);
-    for (const n of ["search_media", "get_status", "get_queue", "list_library", "recently_added", "now_playing", "search_music", "next_up", "why_stuck", "server_stats", "disk_usage", "list_releases"]) {
+    for (const n of ["search_media", "get_status", "get_queue", "list_library", "recently_added", "now_playing", "search_music", "next_up", "server_stats", "disk_usage", "list_releases"]) {
       expect(byName[n]!.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false, idempotentHint: true });
     }
     for (const n of ["request_media", "retry_search", "request_album", "mark_watched", "grab_release"]) {
@@ -625,62 +625,6 @@ describe("watching", () => {
   });
 });
 
-// ---- diagnostics -------------------------------------------------------------------------------
-
-describe("why_stuck", () => {
-  test("movie not released yet", async () => {
-    const { deps } = setup({
-      radarr: { "GET /api/v3/movie": [{ id: 5, title: "Future Film", monitored: true, hasFile: false, isAvailable: false, status: "announced", minimumAvailability: "released", digitalRelease: "2027-03-01T00:00:00Z" }] },
-    });
-    const { call } = await connect(deps);
-    const r = await call("why_stuck", { tmdbId: 261392, type: "movie" });
-    expect(r.summary).toContain("Not released yet for download");
-    expect(r.summary).toContain("digital 2027-03-01");
-  });
-
-  test("movie with releases that all fail the profile", async () => {
-    const { deps } = setup({
-      radarr: {
-        "GET /api/v3/movie": [{ id: 5, title: "X", monitored: true, hasFile: false, isAvailable: true }],
-        "GET /api/v3/history/movie": [{ eventType: "downloadFailed", date: "2026-12-01T10:00:00Z", sourceTitle: "X.2025.720p", data: { message: "Stalled" } }],
-        "GET /api/v3/release": [
-          { title: "X.2025.480p", rejected: true, rejections: ["480p is not wanted in profile"] },
-          { title: "X.2025.CAM", rejected: true, rejections: [{ reason: "x", message: "CAM is not wanted in profile" }] },
-          { title: "X.2025.480p.B", rejected: true, rejections: ["480p is not wanted in profile"] },
-        ],
-      },
-    });
-    const { call } = await connect(deps);
-    const r = await call("why_stuck", { tmdbId: 261392, type: "movie" });
-    expect(r.summary).toContain("1 recent failure(s), latest: downloadFailed 2026-12-01 (Stalled)");
-    expect(r.summary).toContain("3 release(s) found but none fits the quality profile");
-    expect(r.data.releases.topRejections[0]).toEqual({ reason: "#p is not wanted in profile", count: 2 });
-    expect(r.data.suggestRetry).toBe(false);
-  });
-
-  test("series with aired missing episodes and an acceptable release suggests retry_search", async () => {
-    const { deps, sonarrF } = setup({
-      sonarr: {
-        "GET /api/v3/queue": { records: [] },
-        "GET /api/v3/episode": [
-          { seasonNumber: 1, episodeNumber: 1, monitored: true, hasFile: true, airDateUtc: "2004-04-07T00:00:00Z" },
-          { seasonNumber: 1, episodeNumber: 2, monitored: true, hasFile: false, airDateUtc: "2004-04-14T00:00:00Z" },
-          { seasonNumber: 2, episodeNumber: 1, monitored: true, hasFile: false, airDateUtc: "2027-01-01T00:00:00Z" },
-        ],
-        "GET /api/v3/history/series": [],
-        "GET /api/v3/parse": { series: { id: 49 }, parsedEpisodeInfo: { fullSeason: true, seasonNumber: 1, quality: { quality: { name: "Bluray-1080p", resolution: 1080 } } }, episodes: [{ seasonNumber: 1, episodeNumber: 2 }] },
-      },
-      prowlarr: { "GET /api/v1/search": [{ guid: "g1", indexerId: 2, title: "Monster.S01.1080p", seeders: 12, size: 5e9, indexer: "Nyaa.si", protocol: "torrent", magnetUrl: "magnet:?xt=1" }] },
-    });
-    const { call } = await connect(deps);
-    const r = await call("why_stuck", { query: "Monster" });
-    expect(r.summary).toContain("1 aired episode(s) missing, starting at S1E2.");
-    expect(r.summary).toContain("Suggest retry_search.");
-    expect(r.data.releases).toMatchObject({ season: 1, total: 1, approved: 1 });
-    expect(sonarrF.calls.some((c) => c.path === "/api/v3/release")).toBe(false);
-  });
-});
-
 // ---- server -------------------------------------------------------------------------------------
 
 describe("server stats", () => {
@@ -737,12 +681,10 @@ describe("renamed artists", () => {
   });
 
   test("request_album pushes a release found under the former name", async () => {
-    const { ProwlarrClient } = await import("../src/clients/prowlarr.js");
     const { deps } = setup();
     const prowlarrF = mockFetch({
       "GET /api/v1/search": [{ title: "Kanye West - Graduation (Japanese Edition - 2007) [Lossless/FLAC", seeders: 14, size: 396e6, indexer: "The Pirate Bay", magnetUrl: "magnet:?xt=1" }],
     });
-    const { LidarrClient } = await import("../src/clients/lidarr.js");
     let lidarrGrabbed = false;
     const lidarrF = mockFetch({
       "GET /api/v1/album": [{ id: 65, artistId: 9, foreignAlbumId: "f3a1c1a2-0000-4000-8000-000000000000", title: "Graduation", monitored: false, artist: { artistName: "Ye" }, statistics: { trackFileCount: 0, totalTrackCount: 15 } }],

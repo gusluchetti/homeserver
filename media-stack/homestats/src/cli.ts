@@ -5,6 +5,7 @@
  *   bun run report --from 2026-11-24 --to 2026-11-30 [--send]
  *   bun run report --last-week [--send]
  *   bun run report --html                prints the email HTML instead of text
+ *   bun run report --json                prints the report data as JSON
  *   bun run report --test-alert          sends a test alert email
  */
 import { parseArgs } from "node:util";
@@ -43,10 +44,14 @@ const db = openDb(`${config.stateDir}/homestats.db`);
 let from = values.date ?? values.from ?? dayKey(config.timezone, now);
 let to = values.date ?? values.to ?? from;
 if (values["last-week"]) ({ from, to } = previousWeek(config.timezone, now));
-const report = buildReport(db, config.timezone, from, to, now);
+const report = buildReport(db, { tz: config.timezone, from, to, now });
 const range = dayRange(config.timezone, from, to);
 report.files = await liveSources(config).files(range.start, range.end);
-console.log(values.json ? JSON.stringify(report, null, 2) : values.html ? renderHtml(report) : renderText(report));
+const output = (): string => {
+  if (values.json) return JSON.stringify(report, null, 2);
+  return values.html ? renderHtml(report) : renderText(report);
+};
+console.log(output());
 if (values.send) {
   await mail({ subject: `[homeserver] Report ${report.range.label}`, text: renderText(report), html: renderHtml(report) });
   console.log(`\nsent to ${config.mail.to}`);

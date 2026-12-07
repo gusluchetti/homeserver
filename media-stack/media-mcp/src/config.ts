@@ -42,7 +42,7 @@ const REQUIRED = [
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   const missing = REQUIRED.filter((k) => !env[k]?.trim());
   if (missing.length) throw new Error(`Missing required environment variables: ${missing.join(", ")}`);
-  const get = (k: (typeof REQUIRED)[number]) => env[k]!.trim();
+  const get = (k: (typeof REQUIRED)[number]) => (env[k] ?? "").trim();
 
   const publicBaseUrl = new URL(get("PUBLIC_BASE_URL"));
   const isLocal = ["localhost", "127.0.0.1"].includes(publicBaseUrl.hostname);

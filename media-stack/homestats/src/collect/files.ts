@@ -2,6 +2,7 @@
  * For the report: books added to the Kavita folder in a time range, and how much space each top-level
  * folder of the file share uses. Read at report time (once a week), not stored.
  */
+import type { Stats } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 
@@ -10,27 +11,17 @@ export interface FilesSummary {
   share: { gb: number; folders: { name: string; gb: number }[] } | null;
 }
 
-export const BOOK_EXT = new Set([".epub", ".pdf", ".mobi", ".azw3", ".cbz", ".cbr", ".cb7", ".cbt"]);
+const BOOK_EXT = new Set([".epub", ".pdf", ".mobi", ".azw3", ".cbz", ".cbr", ".cb7", ".cbt"]);
 
-type Visit = (path: string, st: { ino: number; dev: number; blocks: number; ctimeMs: number }) => void;
+const orNull = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
 
-/** Walks files only (no symlinks), staying on one filesystem. Unreadable folders are skipped. */
-async function walk(root: string, dev: number | null, onFile: Visit): Promise<void> {
-  let entries;
-  try {
-    entries = await readdir(root, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const e of entries) {
-    const p = join(root, e.name);
+/** Walks files only (no symlinks); with `dev`, stays on that filesystem. Unreadable folders are skipped. */
+export async function walk(root: string, dev: number | null, onFile: (path: string, st: Stats) => void): Promise<void> {
+  for (const e of (await orNull(readdir(root, { withFileTypes: true }))) ?? []) {
     if (!e.isDirectory() && !e.isFile()) continue;
-    let st;
-    try {
-      st = await lstat(p);
-    } catch {
-      continue; // vanished mid-walk
-    }
+    const p = join(root, e.name);
+    const st = await orNull(lstat(p));
+    if (!st) continue; // vanished mid-walk
     if (dev !== null && st.dev !== dev) continue;
     if (e.isDirectory()) await walk(p, dev, onFile);
     else onFile(p, st);
@@ -39,11 +30,7 @@ async function walk(root: string, dev: number | null, onFile: Visit): Promise<vo
 
 /** Books under `dir`; `added` are those that appeared in [start, end) (ctime: set when the file or link is created). */
 export async function books(dir: string, start: number, end: number): Promise<FilesSummary["books"]> {
-  try {
-    await lstat(dir);
-  } catch {
-    return null;
-  }
+  if (!(await orNull(lstat(dir)))) return null;
   let total = 0;
   const added: { name: string; t: number }[] = [];
   await walk(dir, null, (p, st) => {
@@ -58,12 +45,8 @@ export async function books(dir: string, start: number, end: number): Promise<Fi
 
 /** Disk space used per top-level folder of the share (loose files grouped as "(files)"). Hardlinks count once. */
 export async function shareUsage(dir: string): Promise<FilesSummary["share"]> {
-  let rootSt;
-  try {
-    rootSt = await lstat(dir);
-  } catch {
-    return null;
-  }
+  const rootSt = await orNull(lstat(dir));
+  if (!rootSt) return null;
   const seen = new Set<string>();
   const by = new Map<string, number>();
   const rootLen = dir.replace(/\/+$/, "").length + 1;

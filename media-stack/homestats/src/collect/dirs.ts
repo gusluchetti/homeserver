@@ -3,8 +3,8 @@
  * each folder counts unique inodes, and `torrents-only` counts torrent files with no other link
  * (not imported, or the library copy was deleted): space that seeding alone is using.
  */
-import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { walk } from "./files.js";
 
 export interface DirSize {
   name: string;
@@ -12,7 +12,7 @@ export interface DirSize {
   files: number;
 }
 
-export const DIRS: [name: string, rel: string][] = [
+const DIRS: [name: string, rel: string][] = [
   ["movies", "media/movies"],
   ["tv", "media/tv"],
   ["music", "media/music"],
@@ -20,34 +20,13 @@ export const DIRS: [name: string, rel: string][] = [
   ["torrents", "torrents"],
 ];
 
-async function walk(root: string, onFile: (st: { ino: number; size: number; nlink: number }) => void): Promise<void> {
-  let entries;
-  try {
-    entries = await readdir(root, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const e of entries) {
-    const p = join(root, e.name);
-    if (e.isDirectory()) await walk(p, onFile);
-    else if (e.isFile()) {
-      try {
-        const st = await lstat(p);
-        onFile({ ino: st.ino, size: st.size, nlink: st.nlink });
-      } catch {
-        // vanished mid-walk
-      }
-    }
-  }
-}
-
 export async function dirSizes(dataDir: string): Promise<DirSize[]> {
   const out: DirSize[] = [];
-  let torrentsOnly = { bytes: 0, files: 0 };
+  const torrentsOnly = { bytes: 0, files: 0 };
   for (const [name, rel] of DIRS) {
     const seen = new Set<number>();
     const acc = { bytes: 0, files: 0 };
-    await walk(join(dataDir, rel), (st) => {
+    await walk(join(dataDir, rel), null, (_path, st) => {
       if (seen.has(st.ino)) return;
       seen.add(st.ino);
       acc.bytes += st.size;

@@ -38,14 +38,14 @@ const OVERLAP_SEC = 24 * 3600;
 
 const CONTROL = new RegExp("[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+", "g");
 
-export function oneLine(s: unknown, max = 200): string {
-  const t = String(s ?? "").replace(CONTROL, " ").replace(/\s+/g, " ").trim();
+export function oneLine(s: string | null | undefined, max = 200): string {
+  const t = (s ?? "").replace(CONTROL, " ").replace(/\s+/g, " ").trim();
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 }
 
-export function safeUrl(u: unknown): string | null {
+export function safeUrl(u: string | null | undefined): string | null {
   try {
-    const url = new URL(String(u ?? ""));
+    const url = new URL(u ?? "");
     return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
   } catch {
     return null;

@@ -2,13 +2,16 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { State } from "./digest.js";
 
+const isInt = (v: unknown): v is number => Number.isInteger(v);
 const file = (dir: string) => `${dir}/state.json`;
 
 export function loadState(dir: string): State | null {
   if (!existsSync(file(dir))) return null;
-  const s = JSON.parse(readFileSync(file(dir), "utf8")) as Partial<State>;
-  if (!Number.isInteger(s.lastEntryId) || !Number.isInteger(s.lastSentAt)) throw new Error(`${file(dir)} is not valid state`);
-  return s as State;
+  const s: unknown = JSON.parse(readFileSync(file(dir), "utf8"));
+  if (typeof s === "object" && s !== null && "lastEntryId" in s && "lastSentAt" in s && isInt(s.lastEntryId) && isInt(s.lastSentAt)) {
+    return { lastEntryId: s.lastEntryId, lastSentAt: s.lastSentAt };
+  }
+  throw new Error(`${file(dir)} is not valid state`);
 }
 
 export function saveState(dir: string, s: State): void {

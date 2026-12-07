@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { RadarrClient, SonarrClient } from "../src/clients/arr.js";
+import { normalizeQueue, RadarrClient, releaseOptions, SonarrClient } from "../src/clients/arr.js";
 import { HttpError } from "../src/clients/http.js";
 import { JellyfinClient } from "../src/clients/jellyfin.js";
 import { Catalog } from "../src/clients/catalog.js";
@@ -85,6 +85,31 @@ describe("Sonarr / Radarr", () => {
     expect(item!.warning).toContain("eligible for import");
   });
 
+  test("queue: a record with no title is labelled, never 'undefined'", () => {
+    expect(normalizeQueue("radarr", [{ status: "queued" }])[0]?.title).toBe("(untitled)");
+    expect(normalizeQueue("sonarr", [{ episode: {} }])[0]?.title).toBe("(untitled) S00E00");
+    expect(normalizeQueue("lidarr", [{ artist: { artistName: "X" } }])[0]?.title).toBe("(untitled)");
+  });
+
+  test("release age: null means unknown, not 0 days", () => {
+    const opt = (r: object) => releaseOptions([{ guid: "g", indexerId: 1, title: "A", approved: true, ...r }]).options[0]?.ageDays;
+    expect(opt({ age: null })).toBeNull();
+    expect(opt({ age: null, ageHours: 49 })).toBe(2);
+    expect(opt({ age: 0 })).toBe(0);
+    expect(opt({})).toBeNull();
+  });
+
+  test("a whole-series request for a series Sonarr already has also monitors new seasons", async () => {
+    const series = { id: 7, tmdbId: 30981, title: "Monster", seriesType: "anime", monitored: false, monitorNewItems: "none", seasons: [{ seasonNumber: 1, monitored: false }] };
+    const f = mockFetch({ "GET /api/v3/series": [series], "GET /api/v3/series/7": series, "PUT /api/v3/series/7": {} });
+    const sonarr = new SonarrClient(opts(f));
+    const target = { qualityProfileId: 1, rootFolderPath: "/tv", tags: [] };
+    await sonarr.add({ tmdbId: 30981, seasons: [1], allSeasons: true, target, search: false });
+    expect(f.calls.find((c) => c.method === "PUT")?.body).toMatchObject({ monitored: true, monitorNewItems: "all", seasons: [{ seasonNumber: 1, monitored: true }] });
+    await sonarr.add({ tmdbId: 30981, seasons: [1], allSeasons: false, target, search: false });
+    expect(f.calls.filter((c) => c.method === "PUT")[1]?.body).toMatchObject({ monitorNewItems: "none" });
+  });
+
   test("radarr lookups and search command", async () => {
     const f = mockFetch({ "GET /api/v3/movie": [], "POST /api/v3/command": {} });
     const radarr = new RadarrClient(opts(f));
@@ -157,7 +182,7 @@ describe("errors", () => {
     expect(e1.message).toBe("Sonarr returned HTTP 500");
     expect(e1.message).not.toContain(KEY);
 
-    const down = new SonarrClient({ baseUrl: "http://svc:1", apiKey: KEY, fetch: (async () => { throw new Error("ECONNREFUSED " + KEY); }) as any });
+    const down = new SonarrClient({ baseUrl: "http://svc:1", apiKey: KEY, fetch: async () => { throw new Error("ECONNREFUSED " + KEY); } });
     const e2 = await down.lookup("x").catch((e: any) => e);
     expect(e2.message).toBe("Sonarr is unreachable");
   });

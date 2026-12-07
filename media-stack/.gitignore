@@ -5,3 +5,4 @@ config/recyclarr/state/
 config/recyclarr/recyclarr-server.lock
 # Local operator notes (kept out of the repo)
 RUNBOOK.md
+node_modules/
