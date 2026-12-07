@@ -39,6 +39,8 @@ export interface MonitorOptions {
 /** A gap longer than this between samples means the server (or homestats) was not running. */
 const GAP_SEC = 180;
 const ALERT_EVERY_SEC = 3600;
+/** After the weekly report fails to send, wait this long before trying again. */
+const WEEKLY_RETRY_SEC = 3600;
 
 interface OpenEvent {
   id: number;
@@ -47,34 +49,53 @@ interface OpenEvent {
   detail: string | null;
 }
 
+/** A problem that is either present or not on each tick; `down`/`up` are the alert and recovery subjects. */
+interface Condition {
+  kind: string;
+  subject: string;
+  active: boolean;
+  alertAfterSec: number;
+  down: string;
+  up: string;
+  detail: string;
+}
+
+const errText = (e: unknown, fallback: string): string => (e instanceof Error ? e.message : fallback);
+
 export class Monitor {
+  private readonly db: Database;
   private readonly log: (m: string) => void;
 
   constructor(private readonly o: MonitorOptions) {
+    this.db = o.db;
     this.log = o.log ?? ((m) => console.log(`${new Date().toISOString()} ${m}`));
   }
 
-  private get db(): Database {
-    return this.o.db;
-  }
-
   private openEvent(kind: string, subject: string): OpenEvent | null {
-    return this.db.query("SELECT id, start_ts, alerted, detail FROM events WHERE kind = ? AND subject = ? AND end_ts IS NULL ORDER BY id DESC LIMIT 1").get(kind, subject) as OpenEvent | null;
+    return this.db.query<OpenEvent, [string, string]>("SELECT id, start_ts, alerted, detail FROM events WHERE kind = ? AND subject = ? AND end_ts IS NULL ORDER BY id DESC LIMIT 1").get(kind, subject);
   }
 
-  private async send(subject: string, text: string, key?: string, now?: number): Promise<boolean> {
-    if (key && now !== undefined) {
-      const last = Number(kvGet(this.db, `alert_last:${key}`) ?? 0);
-      if (now - last < ALERT_EVERY_SEC) return false;
-    }
+  /** With `throttle`, at most one mail per key per hour. */
+  private async send(subject: string, text: string, throttle?: { key: string; now: number }): Promise<boolean> {
+    if (throttle && throttle.now - Number(kvGet(this.db, `alert_last:${throttle.key}`) ?? 0) < ALERT_EVERY_SEC) return false;
     try {
       await this.o.mail({ subject, text });
-      if (key && now !== undefined) kvSet(this.db, `alert_last:${key}`, String(now));
+      if (throttle) kvSet(this.db, `alert_last:${throttle.key}`, String(throttle.now));
       this.log(`mail sent: ${subject}`);
       return true;
     } catch (e) {
-      this.log(`mail failed (${subject}): ${e instanceof Error ? e.message : "unknown"}`);
+      this.log(`mail failed (${subject}): ${errText(e, "unknown")}`);
       return false;
+    }
+  }
+
+  /** Runs one best-effort step: a failure is logged and the tick goes on. */
+  private async attempt<T>(what: string, step: () => Promise<T>): Promise<T | null> {
+    try {
+      return await step();
+    } catch (e) {
+      this.log(`${what}: ${errText(e, "failed")}`);
+      return null;
     }
   }
 
@@ -83,20 +104,21 @@ export class Monitor {
   }
 
   /** Opens/closes a condition event. Alerts when it has been open `alertAfterSec`; recovery mail only if alerted. */
-  private async condition(kind: string, subject: string, active: boolean, now: number, alertAfterSec: number, msg: { down: string; up: string; detail: string }): Promise<void> {
-    const open = this.openEvent(kind, subject);
-    if (active && !open) {
-      this.db.run("INSERT INTO events (kind, subject, start_ts, detail) VALUES (?, ?, ?, ?)", [kind, subject, now, msg.detail]);
+  private async condition(now: number, c: Condition): Promise<void> {
+    const open = this.openEvent(c.kind, c.subject);
+    if (c.active && !open) {
+      this.db.run("INSERT INTO events (kind, subject, start_ts, detail) VALUES (?, ?, ?, ?)", [c.kind, c.subject, now, c.detail]);
     }
-    const ev = this.openEvent(kind, subject);
-    if (active && ev && !ev.alerted && now - ev.start_ts >= alertAfterSec) {
-      const ok = await this.send(`[homeserver] ${msg.down}`, `${msg.down}\nSince ${this.at(ev.start_ts)} (${fmtDuration((now - ev.start_ts) / 60)}).\n${msg.detail}`, `${kind}:${subject}`, now);
+    const ev = this.openEvent(c.kind, c.subject);
+    if (c.active && ev && !ev.alerted && now - ev.start_ts >= c.alertAfterSec) {
+      const text = `${c.down}\nSince ${this.at(ev.start_ts)} (${fmtDuration((now - ev.start_ts) / 60)}).\n${c.detail}`;
+      const ok = await this.send(`[homeserver] ${c.down}`, text, { key: `${c.kind}:${c.subject}`, now });
       if (ok) this.db.run("UPDATE events SET alerted = 1 WHERE id = ?", [ev.id]);
     }
-    if (!active && open) {
+    if (!c.active && open) {
       this.db.run("UPDATE events SET end_ts = ? WHERE id = ?", [now, open.id]);
       if (open.alerted) {
-        await this.send(`[homeserver] ${msg.up}`, `${msg.up}\nProblem lasted ${fmtDuration((now - open.start_ts) / 60)} (from ${this.at(open.start_ts)} to ${this.at(now)}).`);
+        await this.send(`[homeserver] ${c.up}`, `${c.up}\nProblem lasted ${fmtDuration((now - open.start_ts) / 60)} (from ${this.at(open.start_ts)} to ${this.at(now)}).`);
       }
     }
   }
@@ -106,85 +128,22 @@ export class Monitor {
     const last = Number(kvGet(db, "last_sample_ts") ?? 0);
     if (!kvGet(db, "first_sample_ts")) kvSet(db, "first_sample_ts", String(now));
     if (!kvGet(db, "last_weekly")) kvSet(db, "last_weekly", previousWeek(this.o.timezone, now).from); // first report: next slot
-    const interval = last ? Math.max(1, Math.min(now - last, 120)) : 60;
+    const interval = last ? Math.max(1, Math.min(now - last, GAP_SEC)) : 60; // a longer gap is recorded as downtime instead
 
     const h = this.o.sources.host();
-
-    // Server offline / reboot
-    if (last && now - last > GAP_SEC) {
-      const rebooted = h.bootTs !== null && h.bootTs > last;
-      const detail = rebooted ? "server rebooted" : "homestats was not running";
-      const r = db.run("INSERT INTO events (kind, subject, start_ts, end_ts, detail) VALUES ('host_down', 'server', ?, ?, ?)", [last, now, detail]);
-      if (now - last >= this.o.downMinutes * 60) {
-        const ok = await this.send(
-          `[homeserver] Server was offline for ${fmtDuration((now - last) / 60)}`,
-          `No samples from ${this.at(last)} to ${this.at(now)} (${fmtDuration((now - last) / 60)}): ${detail}.\nIt is back now.`,
-        );
-        if (ok) db.run("UPDATE events SET alerted = 1 WHERE id = ?", [r.lastInsertRowid]);
-      }
-    }
-    const lastBoot = Number(kvGet(db, "boot_ts") ?? 0);
-    if (h.bootTs !== null && lastBoot && Math.abs(h.bootTs - lastBoot) > 5) {
-      db.run("INSERT INTO events (kind, subject, start_ts, end_ts, detail) VALUES ('reboot', 'server', ?, ?, 'server rebooted')", [h.bootTs, h.bootTs]);
-    }
-    if (h.bootTs !== null) kvSet(db, "boot_ts", String(h.bootTs));
-
+    if (last && now - last > GAP_SEC) await this.offline(last, now, h.bootTs);
+    this.trackBoot(h.bootTs);
     db.run(
       `INSERT OR REPLACE INTO host_samples VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [now, interval, h.cpu, h.load1, h.memUsed, h.memTotal, h.cpuTemp, h.gpuUtil, h.gpuMemMb, h.gpuTemp, h.gpuPower, h.diskUsed, h.diskTotal, h.onAc, h.bootTs],
     );
-
-    // Containers
-    let containers: ContainerSample[] | null = null;
-    try {
-      containers = await this.o.sources.containers();
-    } catch (e) {
-      this.log(`containers: ${e instanceof Error ? e.message : "failed"}`);
-    }
-    if (containers) {
-      const ins = db.prepare("INSERT OR REPLACE INTO container_samples VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-      for (const c of containers) ins.run(now, c.name, c.state, c.health, c.up ? 1 : 0, c.cpu, c.mem, c.rx, c.tx);
-      const names = new Set(containers.map((c) => c.name));
-      for (const c of containers) {
-        const why = c.state !== "running" ? `state: ${c.state}` : `health check: ${c.health}`;
-        await this.condition("service_down", c.name, !c.up, now, this.o.downMinutes * 60, {
-          down: `${c.name} is down`,
-          up: `${c.name} recovered`,
-          detail: why,
-        });
-      }
-      // A container removed from the project (e.g. `docker compose rm`) closes its incident quietly.
-      const open = db.query("SELECT id, subject FROM events WHERE kind = 'service_down' AND end_ts IS NULL").all() as { id: number; subject: string }[];
-      for (const ev of open) if (!names.has(ev.subject)) db.run("UPDATE events SET end_ts = ? WHERE id = ?", [now, ev.id]);
-    }
-
-    // Disk and power
-    if (h.diskUsed !== null && h.diskTotal) {
-      const freePct = ((h.diskTotal - h.diskUsed) / h.diskTotal) * 100;
-      const open = this.openEvent("disk_low", "data");
-      const active = open ? freePct < this.o.diskFreePct + 2 : freePct < this.o.diskFreePct; // 2-point hysteresis
-      await this.condition("disk_low", "data", active, now, 0, {
-        down: `Disk almost full: ${freePct.toFixed(1)}% free`,
-        up: `Disk space OK again: ${freePct.toFixed(1)}% free`,
-        detail: `${((h.diskTotal - h.diskUsed) / 1e9).toFixed(1)} GB free of ${(h.diskTotal / 1e9).toFixed(0)} GB.`,
-      });
-    }
-    if (h.onAc !== null) {
-      await this.condition("on_battery", "power", h.onAc === 0, now, 120, {
-        down: "Server is running on battery (power cut?)",
-        up: "Server is back on mains power",
-        detail: "The laptop's mains adapter reports offline.",
-      });
-    }
-
-    // Playback
-    try {
+    await this.containers(now);
+    await this.diskAndPower(now, h);
+    await this.attempt("plays", async () => {
       const plays = await this.o.sources.plays();
       const ins = db.prepare("INSERT INTO play_samples VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
       for (const p of plays) ins.run(now, p.user, p.device, p.client, p.kind, p.title, p.series, p.itemId, p.method, p.paused ? 1 : 0, interval / 60);
-    } catch (e) {
-      this.log(`plays: ${e instanceof Error ? e.message : "failed"}`);
-    }
+    });
 
     rollupHour(db, now);
     if (last && Math.floor(last / 3600) !== Math.floor(now / 3600)) rollupHour(db, last);
@@ -197,58 +156,127 @@ export class Monitor {
     await this.maybeWeekly(now);
   }
 
-  async hourly(now: number): Promise<void> {
+  /** No samples between `last` and `now`: the server (or homestats) was off. */
+  private async offline(last: number, now: number, bootTs: number | null): Promise<void> {
+    const rebooted = bootTs !== null && bootTs > last;
+    const detail = rebooted ? "server rebooted" : "homestats was not running";
+    const r = this.db.run("INSERT INTO events (kind, subject, start_ts, end_ts, detail) VALUES ('host_down', 'server', ?, ?, ?)", [last, now, detail]);
+    if (now - last < this.o.downMinutes * 60) return;
+    const gap = fmtDuration((now - last) / 60);
+    const ok = await this.send(`[homeserver] Server was offline for ${gap}`, `No samples from ${this.at(last)} to ${this.at(now)} (${gap}): ${detail}.\nIt is back now.`);
+    if (ok) this.db.run("UPDATE events SET alerted = 1 WHERE id = ?", [r.lastInsertRowid]);
+  }
+
+  private trackBoot(bootTs: number | null): void {
+    if (bootTs === null) return;
+    const lastBoot = Number(kvGet(this.db, "boot_ts") ?? 0);
+    if (lastBoot && Math.abs(bootTs - lastBoot) > 5) {
+      this.db.run("INSERT INTO events (kind, subject, start_ts, end_ts, detail) VALUES ('reboot', 'server', ?, ?, 'server rebooted')", [bootTs, bootTs]);
+    }
+    kvSet(this.db, "boot_ts", String(bootTs));
+  }
+
+  private async containers(now: number): Promise<void> {
     const db = this.db;
-    try {
+    const containers = await this.attempt("containers", () => this.o.sources.containers());
+    if (!containers) return;
+    const ins = db.prepare("INSERT OR REPLACE INTO container_samples VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    for (const c of containers) ins.run(now, c.name, c.state, c.health, c.up ? 1 : 0, c.cpu, c.mem, c.rx, c.tx);
+    for (const c of containers) {
+      await this.condition(now, {
+        kind: "service_down",
+        subject: c.name,
+        active: !c.up,
+        alertAfterSec: this.o.downMinutes * 60,
+        down: `${c.name} is down`,
+        up: `${c.name} recovered`,
+        detail: c.state !== "running" ? `state: ${c.state}` : `health check: ${c.health}`,
+      });
+    }
+    // A container removed from the project (e.g. `docker compose rm`) closes its incident quietly.
+    const names = new Set(containers.map((c) => c.name));
+    const open = db.query<{ id: number; subject: string }, []>("SELECT id, subject FROM events WHERE kind = 'service_down' AND end_ts IS NULL").all();
+    for (const ev of open) if (!names.has(ev.subject)) db.run("UPDATE events SET end_ts = ? WHERE id = ?", [now, ev.id]);
+  }
+
+  private async diskAndPower(now: number, h: HostSample): Promise<void> {
+    if (h.diskUsed !== null && h.diskTotal) {
+      const freePct = ((h.diskTotal - h.diskUsed) / h.diskTotal) * 100;
+      const limit = this.o.diskFreePct + (this.openEvent("disk_low", "data") ? 2 : 0); // 2-point hysteresis
+      await this.condition(now, {
+        kind: "disk_low",
+        subject: "data",
+        active: freePct < limit,
+        alertAfterSec: 0,
+        down: `Disk almost full: ${freePct.toFixed(1)}% free`,
+        up: `Disk space OK again: ${freePct.toFixed(1)}% free`,
+        detail: `${((h.diskTotal - h.diskUsed) / 1e9).toFixed(1)} GB free of ${(h.diskTotal / 1e9).toFixed(0)} GB.`,
+      });
+    }
+    if (h.onAc !== null) {
+      await this.condition(now, {
+        kind: "on_battery",
+        subject: "power",
+        active: h.onAc === 0,
+        alertAfterSec: 120,
+        down: "Server is running on battery (power cut?)",
+        up: "Server is back on mains power",
+        detail: "The laptop's mains adapter reports offline.",
+      });
+    }
+  }
+
+  private async hourly(now: number): Promise<void> {
+    const db = this.db;
+    await this.attempt("library adds", async () => {
       const adds = await this.o.sources.recentAdds();
       const ins = db.prepare("INSERT OR IGNORE INTO library_adds VALUES (?, ?, ?, ?, ?)");
       for (const a of adds) ins.run(a.itemId, a.ts, a.kind, a.title, a.series);
-    } catch (e) {
-      this.log(`library adds: ${e instanceof Error ? e.message : "failed"}`);
-    }
-    try {
+    });
+    await this.attempt("requests", async () => {
       for (const r of await this.o.sources.requests()) {
         db.run(
-          `INSERT INTO requests VALUES (?, ?, ?, ?, ?, ?)
+          `INSERT INTO requests (id, ts, kind, title, status) VALUES (?, ?, ?, ?, ?)
            ON CONFLICT(id) DO UPDATE SET status = excluded.status, title = CASE WHEN excluded.title != '' THEN excluded.title ELSE requests.title END`,
-          [r.id, r.ts, r.kind, r.title, r.status, r.requestedBy],
+          [r.id, r.ts, r.kind, r.title, r.status],
         );
       }
-    } catch (e) {
-      this.log(`requests: ${e instanceof Error ? e.message : "failed"}`);
-    }
-    try {
+    });
+    await this.attempt("dir sizes", async () => {
       const ins = db.prepare("INSERT OR REPLACE INTO dir_sizes VALUES (?, ?, ?, ?)");
       for (const d of await this.o.sources.dirSizes()) ins.run(now, d.name, d.bytes, d.files);
-    } catch (e) {
-      this.log(`dir sizes: ${e instanceof Error ? e.message : "failed"}`);
-    }
+    });
     prune(db, now);
   }
 
-  /** Sends last week's report on the first tick at/after the weekly slot (catches up after downtime). */
-  async maybeWeekly(now: number): Promise<void> {
+  /** Sends last week's report on the first tick at/after the weekly slot (catches up after downtime); a failed send is retried hourly. */
+  private async maybeWeekly(now: number): Promise<void> {
     const tz = this.o.timezone;
     const week = previousWeek(tz, now);
     if (kvGet(this.db, "last_weekly") === week.from) return;
-    const slotDay = parseDay(addDays(week.to, this.o.weekly.weekday)); // week.to is last Sunday
-    const slot = localToUtc(tz, slotDay.y, slotDay.m, slotDay.d, this.o.weekly.hour);
-    if (now < slot) return;
-    await this.sendReport(week.from, week.to, now, "Weekly");
-    kvSet(this.db, "last_weekly", week.from);
+    const slot = localToUtc(tz, parseDay(addDays(week.to, this.o.weekly.weekday)), this.o.weekly.hour); // week.to is last Sunday
+    if (now < slot || now < Number(kvGet(this.db, "weekly_retry_at") ?? 0)) return;
+    try {
+      await this.sendReport(week.from, week.to, now, "Weekly");
+      kvSet(this.db, "last_weekly", week.from);
+    } catch (e) {
+      kvSet(this.db, "weekly_retry_at", String(now + WEEKLY_RETRY_SEC));
+      this.log(`weekly report failed, next try in ${WEEKLY_RETRY_SEC / 60} min: ${errText(e, "unknown")}`);
+    }
   }
 
   async sendReport(from: string, to: string, now: number, label: string): Promise<void> {
-    const r = buildReport(this.db, this.o.timezone, from, to, now);
+    const tz = this.o.timezone;
+    const r = buildReport(this.db, { tz, from, to, now });
     if (!r.range.hasData) {
       this.log(`report skipped, no data: ${from}..${to}`);
       return;
     }
-    const { start, end } = dayRange(this.o.timezone, from, to);
+    const { start, end } = dayRange(tz, from, to);
     try {
       r.files = await this.o.sources.files(start, end);
     } catch (e) {
-      this.log(`files summary failed: ${e instanceof Error ? e.message : "unknown"}`);
+      this.log(`files summary failed: ${errText(e, "unknown")}`);
     }
     await this.o.mail({ subject: `[homeserver] ${label} report ${r.range.label}`, text: renderText(r), html: renderHtml(r) });
     this.log(`report sent: ${from}..${to}`);

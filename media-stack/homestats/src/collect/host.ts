@@ -4,7 +4,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statfsSync } from "node:fs";
 
-export interface CpuTimes {
+interface CpuTimes {
   idle: number;
   total: number;
 }
@@ -25,11 +25,12 @@ export interface HostSample {
   bootTs: number | null;
 }
 
-const read = (p: string): string | null => {
+/** File contents, or "" when it cannot be read. */
+const read = (p: string): string => {
   try {
     return readFileSync(p, "utf8");
   } catch {
-    return null;
+    return "";
   }
 };
 
@@ -64,7 +65,7 @@ export function parseMeminfo(text: string): { used: number; total: number } | nu
   return total !== null && avail !== null ? { used: total - avail, total } : null;
 }
 
-export function parseNvidiaSmi(text: string): Pick<HostSample, "gpuUtil" | "gpuMemMb" | "gpuTemp" | "gpuPower"> | null {
+export function parseNvidiaSmi(text: string): GpuSample | null {
   const line = text.trim().split("\n")[0];
   if (!line) return null;
   const n = (s: string | undefined) => {
@@ -80,7 +81,7 @@ function cpuTemp(): number | null {
   const base = "/sys/class/hwmon";
   if (!existsSync(base)) return null;
   const byName = new Map<string, string>();
-  for (const d of readdirSync(base)) byName.set((read(`${base}/${d}/name`) ?? "").trim(), `${base}/${d}`);
+  for (const d of readdirSync(base)) byName.set(read(`${base}/${d}/name`).trim(), `${base}/${d}`);
   for (const name of ["k10temp", "coretemp", "zenpower", "acpitz"]) {
     const dir = byName.get(name);
     const v = dir ? Number(read(`${dir}/temp1_input`)) : NaN;
@@ -94,14 +95,17 @@ function onAc(): number | null {
   const base = "/sys/class/power_supply";
   if (!existsSync(base)) return null;
   for (const d of readdirSync(base)) {
-    if ((read(`${base}/${d}/type`) ?? "").trim() !== "Mains") continue;
-    const v = (read(`${base}/${d}/online`) ?? "").trim();
+    if (read(`${base}/${d}/type`).trim() !== "Mains") continue;
+    const v = read(`${base}/${d}/online`).trim();
     if (v === "0" || v === "1") return Number(v);
   }
   return null;
 }
 
-function gpu(): ReturnType<typeof parseNvidiaSmi> {
+type GpuSample = Pick<HostSample, "gpuUtil" | "gpuMemMb" | "gpuTemp" | "gpuPower">;
+const NO_GPU: GpuSample = { gpuUtil: null, gpuMemMb: null, gpuTemp: null, gpuPower: null };
+
+function gpu(): GpuSample | null {
   try {
     const r = Bun.spawnSync(
       ["nvidia-smi", "--query-gpu=utilization.gpu,memory.used,temperature.gpu,power.draw", "--format=csv,noheader,nounits"],
@@ -113,15 +117,14 @@ function gpu(): ReturnType<typeof parseNvidiaSmi> {
   }
 }
 
-export function disk(dir: string): { used: number; total: number; free: number } | null {
+function disk(dir: string): Pick<HostSample, "diskUsed" | "diskTotal"> {
   try {
     const s = statfsSync(dir);
     const used = (s.blocks - s.bfree) * s.bsize;
-    const free = s.bavail * s.bsize;
     // Same numbers as `df`: size shown to users = used + available (root-reserved blocks excluded).
-    return { used, free, total: used + free };
+    return { diskUsed: used, diskTotal: used + s.bavail * s.bsize };
   } catch {
-    return null;
+    return { diskUsed: null, diskTotal: null };
   }
 }
 
@@ -131,25 +134,19 @@ export class HostCollector {
   constructor(private readonly dataDir: string) {}
 
   sample(): HostSample {
-    const stat = parseProcStat(read("/proc/stat") ?? "");
+    const stat = parseProcStat(read("/proc/stat"));
     const cpu = cpuPercent(this.prevCpu, stat.cpu);
     this.prevCpu = stat.cpu;
-    const mem = parseMeminfo(read("/proc/meminfo") ?? "");
-    const load = Number((read("/proc/loadavg") ?? "").split(" ")[0]);
-    const g = gpu();
-    const d = disk(this.dataDir);
+    const mem = parseMeminfo(read("/proc/meminfo"));
+    const load = Number(read("/proc/loadavg").split(" ")[0]);
     return {
       cpu,
       load1: Number.isFinite(load) ? load : null,
       memUsed: mem?.used ?? null,
       memTotal: mem?.total ?? null,
       cpuTemp: cpuTemp(),
-      gpuUtil: g?.gpuUtil ?? null,
-      gpuMemMb: g?.gpuMemMb ?? null,
-      gpuTemp: g?.gpuTemp ?? null,
-      gpuPower: g?.gpuPower ?? null,
-      diskUsed: d?.used ?? null,
-      diskTotal: d?.total ?? null,
+      ...(gpu() ?? NO_GPU),
+      ...disk(this.dataDir),
       onAc: onAc(),
       bootTs: stat.bootTs,
     };

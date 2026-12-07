@@ -93,7 +93,7 @@ describe("buildDigest", () => {
   test("sections follow DIGEST_SECTIONS, skip empty and unknown ones, and count the rest", async () => {
     const calls: URL[] = [];
     const fake = async (input: string | URL | Request) => {
-      const url = new URL(String(input));
+      const url = new URL(input instanceof Request ? input.url : input);
       calls.push(url);
       const json = (b: unknown) => new Response(JSON.stringify(b));
       if (url.pathname === "/v1/categories") return json([{ id: 1, title: "World" }, { id: 2, title: "xkcd" }, { id: 3, title: "CS2" }]);

@@ -29,12 +29,13 @@ function localParts(tz: string, tsSec: number): LocalParts {
     fmtCache.set(tz, f);
   }
   const p = Object.fromEntries(f.formatToParts(new Date(tsSec * 1000)).map((x) => [x.type, x.value]));
-  return { y: +p.year!, m: +p.month!, d: +p.day!, h: +p.hour!, min: +p.minute!, weekday: WEEKDAYS[p.weekday!] ?? 1 };
+  const n = (k: string) => Number(p[k] ?? 0);
+  return { y: n("year"), m: n("month"), d: n("day"), h: n("hour"), min: n("minute"), weekday: WEEKDAYS[p["weekday"] ?? ""] ?? 1 };
 }
 
 /** UTC epoch seconds of a local wall-clock time. */
-function localToUtc(tz: string, y: number, m: number, d: number, h: number): number {
-  const guess = Date.UTC(y, m - 1, d, h) / 1000;
+function localToUtc(tz: string, date: Date, hour: number): number {
+  const guess = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), hour) / 1000;
   const offsetAt = (ts: number) => {
     const p = localParts(tz, ts);
     return Date.UTC(p.y, p.m - 1, p.d, p.h, p.min) / 1000 - Math.floor(ts / 60) * 60;
@@ -51,7 +52,7 @@ export function lastDueSlot(tz: string, days: number[], hour: number, nowSec: nu
     const date = new Date(Date.UTC(today.y, today.m - 1, today.d - back));
     const weekday = ((date.getUTCDay() + 6) % 7) + 1;
     if (!days.includes(weekday)) continue;
-    const slot = localToUtc(tz, date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), hour);
+    const slot = localToUtc(tz, date, hour);
     if (slot <= nowSec) return slot;
   }
   throw new Error("no send day configured");

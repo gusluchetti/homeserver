@@ -18,6 +18,12 @@ export interface ClientOptions {
   timeoutMs?: number;
 }
 
+export interface RequestOptions {
+  query?: Record<string, string | number | undefined>;
+  body?: unknown;
+  timeoutMs?: number;
+}
+
 /** Tiny JSON client. Keys go in headers only; error messages never contain URLs with secrets or response bodies. */
 export class JsonClient {
   protected readonly base: string;
@@ -34,9 +40,11 @@ export class JsonClient {
     this.timeoutMs = opts.timeoutMs ?? 10_000;
   }
 
-  protected async request<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, query?: Record<string, string | number | undefined>, body?: unknown, timeoutMs?: number): Promise<T> {
+  /** `T` is the JSON shape the service answers with; include `| null` where an empty body is handled. */
+  protected async request<T = unknown>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, o: RequestOptions = {}): Promise<T> {
+    const { query = {}, body, timeoutMs = this.timeoutMs } = o;
     const url = new URL(this.base + path);
-    for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined) url.searchParams.set(k, String(v));
+    for (const [k, v] of Object.entries(query)) if (v !== undefined) url.searchParams.set(k, String(v));
     let res: Response;
     try {
       res = await this.doFetch(url, {
@@ -47,7 +55,7 @@ export class JsonClient {
           ...this.authHeaders(this.opts.apiKey),
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.timeout(timeoutMs ?? this.timeoutMs),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (e) {
       const timeout = e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
@@ -55,6 +63,12 @@ export class JsonClient {
     }
     if (!res.ok) throw new HttpError(this.service, res.status, `${this.service} returned HTTP ${res.status}`);
     const text = await res.text();
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the one place untyped JSON becomes the caller's declared shape
     return (text ? JSON.parse(text) : null) as T;
+  }
+
+  /** GET a JSON array; an empty body counts as no items. */
+  protected async list<T>(path: string, o: RequestOptions = {}): Promise<T[]> {
+    return (await this.request<T[] | null>("GET", path, o)) ?? [];
   }
 }

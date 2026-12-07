@@ -57,8 +57,8 @@ const sameResource = (a: string | URL | null | undefined, b: URL): boolean => {
   return String(a).replace(/\/$/, "") === b.href.replace(/\/$/, "");
 };
 
-const esc = (s: string): string =>
-  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const ENTITIES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ENTITIES[c] ?? c);
 
 export type LoginResult =
   | { ok: true; redirectTo: string }
@@ -99,24 +99,23 @@ export class MediaOAuthProvider implements OAuthServerProvider {
   // ---- clients -----------------------------------------------------------------------------
 
   private getClient(clientId: string): OAuthClientInformationFull | undefined {
-    const row = this.db.query("SELECT info_json FROM oauth_clients WHERE client_id = ?").get(clientId) as
-      | { info_json: string }
-      | null;
+    const row = this.db.query<{ info_json: string }, [string]>("SELECT info_json FROM oauth_clients WHERE client_id = ?").get(clientId);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- our own JSON, written by registerClient below
     return row ? (JSON.parse(row.info_json) as OAuthClientInformationFull) : undefined;
   }
 
   private registerClient(
     client: Omit<OAuthClientInformationFull, "client_id" | "client_id_issued_at"> & { client_id?: string },
   ): OAuthClientInformationFull {
-    const uris = client.redirect_uris ?? [];
+    const uris = client.redirect_uris;
     if (!uris.length) throw new InvalidClientMetadataError("redirect_uris is required");
-    const bad = uris.find((u) => !isAllowedRedirect(String(u)));
+    const bad = uris.find((u) => !isAllowedRedirect(u));
     if (bad !== undefined) throw new InvalidClientMetadataError("redirect_uri is not allowed for this server");
     const grants = client.grant_types ?? ["authorization_code", "refresh_token"];
     if (grants.some((g) => g !== "authorization_code" && g !== "refresh_token"))
       throw new InvalidClientMetadataError("unsupported grant_types");
 
-    const count = (this.db.query("SELECT COUNT(*) AS n FROM oauth_clients").get() as { n: number }).n;
+    const count = this.db.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM oauth_clients").get()?.n ?? 0;
     if (count >= MAX_CLIENTS) {
       // Drop the oldest clients that never obtained a token before refusing.
       this.db.run(
@@ -126,7 +125,9 @@ export class MediaOAuthProvider implements OAuthServerProvider {
            ORDER BY created_at ASC LIMIT 100)`,
       );
     }
-    const full = client as OAuthClientInformationFull;
+    // The SDK's registration handler assigns client_id before calling this.
+    if (!client.client_id) throw new InvalidClientMetadataError("client_id is missing");
+    const full: OAuthClientInformationFull = { ...client, client_id: client.client_id };
     this.db.run("INSERT INTO oauth_clients (client_id, info_json, created_at) VALUES (?, ?, ?)", [
       full.client_id,
       JSON.stringify(full),
@@ -161,14 +162,9 @@ export class MediaOAuthProvider implements OAuthServerProvider {
   async completeLogin(pendingId: string, action: string, passphrase: string): Promise<LoginResult> {
     const now = nowSec();
     this.db.run("DELETE FROM pending_authz WHERE created_at < ?", [now - PENDING_TTL_SEC]);
-    const p = this.db.query("SELECT * FROM pending_authz WHERE id = ?").get(pendingId) as {
-      client_id: string;
-      redirect_uri: string;
-      code_challenge: string;
-      state: string | null;
-      scopes: string;
-      resource: string | null;
-    } | null;
+    const p = this.db
+      .query<{ client_id: string; redirect_uri: string; code_challenge: string; state: string | null; scopes: string; resource: string | null }, [string]>("SELECT * FROM pending_authz WHERE id = ?")
+      .get(pendingId);
     if (!p) return { ok: false, reason: "expired" };
 
     if (action === "deny") {
@@ -199,47 +195,34 @@ export class MediaOAuthProvider implements OAuthServerProvider {
 
   /** Redirect URI of a pending request (used to re-render the form after a wrong passphrase). */
   pendingRedirect(pendingId: string): string | undefined {
-    const r = this.db.query("SELECT redirect_uri FROM pending_authz WHERE id = ?").get(pendingId) as
-      | { redirect_uri: string }
-      | null;
-    return r?.redirect_uri;
+    return this.db.query<{ redirect_uri: string }, [string]>("SELECT redirect_uri FROM pending_authz WHERE id = ?").get(pendingId)?.redirect_uri;
   }
 
   /** Seconds until sign-in unlocks, or 0 when open. */
   private lockState(now: number): number {
     const r = this.db
-      .query("SELECT COUNT(*) AS n, MAX(ts) AS last FROM login_failures WHERE ts > ?")
-      .get(now - FAILURE_WINDOW_SEC) as { n: number; last: number | null };
-    if (r.n >= MAX_FAILURES && r.last) return Math.max(1, r.last + FAILURE_WINDOW_SEC - now);
+      .query<{ n: number; last: number | null }, [number]>("SELECT COUNT(*) AS n, MAX(ts) AS last FROM login_failures WHERE ts > ?")
+      .get(now - FAILURE_WINDOW_SEC);
+    if (r && r.n >= MAX_FAILURES && r.last) return Math.max(1, r.last + FAILURE_WINDOW_SEC - now);
     return 0;
   }
 
   // ---- code + token endpoints --------------------------------------------------------------
 
   async challengeForAuthorizationCode(client: OAuthClientInformationFull, code: string): Promise<string> {
-    const row = this.db.query("SELECT client_id, code_challenge, used, expires_at FROM auth_codes WHERE code_hash = ?").get(
-      sha256(code),
-    ) as { client_id: string; code_challenge: string; used: number; expires_at: number } | null;
+    const row = this.db
+      .query<{ client_id: string; code_challenge: string }, [string]>("SELECT client_id, code_challenge FROM auth_codes WHERE code_hash = ?")
+      .get(sha256(code));
     if (!row || row.client_id !== client.client_id) throw new InvalidGrantError("invalid authorization code");
     return row.code_challenge;
   }
 
-  async exchangeAuthorizationCode(
-    client: OAuthClientInformationFull,
-    code: string,
-    _codeVerifier?: string,
-    redirectUri?: string,
-    resource?: URL,
-  ): Promise<OAuthTokens> {
+  /** Parameters as the SDK passes them; the code verifier (third) is checked by the SDK against challengeForAuthorizationCode. */
+  async exchangeAuthorizationCode(...[client, code, , redirectUri, resource]: Parameters<OAuthServerProvider["exchangeAuthorizationCode"]>): Promise<OAuthTokens> {
     const hash = sha256(code);
-    const row = this.db.query("SELECT * FROM auth_codes WHERE code_hash = ?").get(hash) as {
-      client_id: string;
-      redirect_uri: string;
-      scopes: string;
-      resource: string | null;
-      expires_at: number;
-      used: number;
-    } | null;
+    const row = this.db
+      .query<{ client_id: string; redirect_uri: string; scopes: string; resource: string | null; expires_at: number; used: number }, [string]>("SELECT * FROM auth_codes WHERE code_hash = ?")
+      .get(hash);
     if (!row || row.client_id !== client.client_id) throw new InvalidGrantError("invalid authorization code");
     if (row.used) {
       this.revokeClient(client.client_id); // code replay: assume theft
@@ -254,9 +237,7 @@ export class MediaOAuthProvider implements OAuthServerProvider {
   }
 
   async exchangeRefreshToken(client: OAuthClientInformationFull, refreshToken: string): Promise<OAuthTokens> {
-    const row = this.db.query("SELECT * FROM tokens WHERE token_hash = ? AND kind = 'refresh'").get(
-      sha256(refreshToken),
-    ) as TokenRow | null;
+    const row = this.db.query<TokenRow, [string]>("SELECT * FROM tokens WHERE token_hash = ? AND kind = 'refresh'").get(sha256(refreshToken));
     if (!row || row.client_id !== client.client_id) throw new InvalidGrantError("invalid refresh token");
     if (row.revoked) {
       this.revokeClient(client.client_id); // rotated token reused: assume theft
@@ -268,9 +249,7 @@ export class MediaOAuthProvider implements OAuthServerProvider {
   }
 
   async verifyAccessToken(token: string): Promise<AuthInfo> {
-    const row = this.db.query("SELECT * FROM tokens WHERE token_hash = ? AND kind = 'access'").get(sha256(token)) as
-      | TokenRow
-      | null;
+    const row = this.db.query<TokenRow, [string]>("SELECT * FROM tokens WHERE token_hash = ? AND kind = 'access'").get(sha256(token));
     if (!row || row.revoked || row.expires_at < nowSec()) throw new InvalidTokenError("invalid or expired token");
     return {
       token,
@@ -380,9 +359,14 @@ ${o.error ? `<p class="err" role="alert">${esc(o.error)}</p>` : ""}
 export function loginRouter(provider: MediaOAuthProvider): Router {
   const router = express.Router();
   router.post("/login", express.urlencoded({ extended: false, limit: "4kb" }), async (req, res) => {
-    const pending = String(req.body?.pending ?? "");
-    const action = req.body?.action === "deny" ? "deny" : "approve";
-    const passphrase = String(req.body?.passphrase ?? "");
+    const body: unknown = req.body;
+    const field = (k: string): string => {
+      const v: unknown = typeof body === "object" && body !== null ? Reflect.get(body, k) : undefined;
+      return typeof v === "string" ? v : "";
+    };
+    const pending = field("pending");
+    const action = field("action") === "deny" ? "deny" : "approve";
+    const passphrase = field("passphrase");
     const r = await provider.completeLogin(pending, action, passphrase);
     if (r.ok) {
       res.set("Cache-Control", "no-store").redirect(302, r.redirectTo);

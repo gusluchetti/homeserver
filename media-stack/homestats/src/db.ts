@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS library_adds (
   item_id TEXT PRIMARY KEY, ts INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, series TEXT
 );
 CREATE TABLE IF NOT EXISTS requests (
-  id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, status TEXT, requested_by TEXT
+  id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, status TEXT
 );
 CREATE TABLE IF NOT EXISTS dir_sizes (
   ts INTEGER NOT NULL, name TEXT NOT NULL, bytes REAL NOT NULL, files INTEGER NOT NULL,
@@ -63,11 +63,13 @@ export function openDb(path: string): Database {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path, { create: true });
   db.exec(SCHEMA);
+  // Databases from before 2026-12 carry a requested_by column that nothing ever filled.
+  const cols = db.query<{ name: string }, []>("SELECT name FROM pragma_table_info('requests')").all();
+  if (cols.some((c) => c.name === "requested_by")) db.exec("ALTER TABLE requests DROP COLUMN requested_by");
   return db;
 }
 
-export const kvGet = (db: Database, k: string): string | undefined =>
-  (db.query("SELECT v FROM kv WHERE k = ?").get(k) as { v: string } | null)?.v;
+export const kvGet = (db: Database, k: string): string | undefined => db.query<{ v: string }, [string]>("SELECT v FROM kv WHERE k = ?").get(k)?.v;
 
 export const kvSet = (db: Database, k: string, v: string): void => {
   db.run("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", [k, v]);

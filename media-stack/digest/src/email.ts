@@ -7,8 +7,8 @@
 export const C = { page: "#f6f8fa", card: "#ffffff", ink: "#1f2328", muted: "#59636e", rule: "#d1d9e0", link: "#0044ff", good: "#1a7f37", warn: "#9a6700", bad: "#cf222e" };
 export const MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace";
 
-export const esc = (s: unknown): string =>
-  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+const ENTITIES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ENTITIES[c] ?? c);
 
 /** A clickable link: blue and semibold, no underline. `href` must already be a safe http(s) URL. */
 export const link = (href: string, text: string, extra = ""): string =>

@@ -2,7 +2,7 @@
 
 export const nowSec = (): number => Math.floor(Date.now() / 1000);
 
-export interface LocalParts {
+interface LocalParts {
   y: number;
   m: number;
   d: number;
@@ -34,13 +34,21 @@ function fmt(tz: string): Intl.DateTimeFormat {
 
 const WEEKDAYS: Record<string, number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
 
-export function localParts(tz: string, tsSec: number): LocalParts {
-  const p = Object.fromEntries(fmt(tz).formatToParts(new Date(tsSec * 1000)).map((x) => [x.type, x.value]));
-  return { y: +p.year!, m: +p.month!, d: +p.day!, h: +p.hour!, min: +p.minute!, weekday: WEEKDAYS[p.weekday!] ?? 1 };
+const pad2 = (n: number): string => String(n).padStart(2, "0");
+
+function localParts(tz: string, tsSec: number): LocalParts {
+  const p: Record<string, string | undefined> = Object.fromEntries(fmt(tz).formatToParts(new Date(tsSec * 1000)).map((x) => [x.type, x.value]));
+  return { y: Number(p.year), m: Number(p.month), d: Number(p.day), h: Number(p.hour), min: Number(p.minute), weekday: WEEKDAYS[p.weekday ?? ""] ?? 1 };
+}
+
+export interface Day {
+  y: number;
+  m: number;
+  d: number;
 }
 
 /** UTC epoch seconds of a local wall-clock time. */
-export function localToUtc(tz: string, y: number, m: number, d: number, h = 0): number {
+export function localToUtc(tz: string, { y, m, d }: Day, h = 0): number {
   const guess = Date.UTC(y, m - 1, d, h) / 1000;
   const offsetAt = (ts: number) => {
     const p = localParts(tz, ts);
@@ -51,11 +59,9 @@ export function localToUtc(tz: string, y: number, m: number, d: number, h = 0): 
   return ts;
 }
 
-export const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-export function parseDay(s: string): { y: number; m: number; d: number } {
-  if (!DAY_RE.test(s)) throw new Error(`invalid date "${s}" (use YYYY-MM-DD)`);
-  const [y, m, d] = s.split("-").map(Number) as [number, number, number];
+export function parseDay(s: string): Day {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) throw new Error(`invalid date "${s}" (use YYYY-MM-DD)`);
+  const [y = 0, m = 0, d = 0] = s.split("-").map(Number);
   const check = new Date(Date.UTC(y, m - 1, d));
   if (check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) throw new Error(`invalid date "${s}"`);
   return { y, m, d };
@@ -64,7 +70,7 @@ export function parseDay(s: string): { y: number; m: number; d: number } {
 /** Local calendar day (YYYY-MM-DD) of a timestamp. */
 export function dayKey(tz: string, tsSec: number): string {
   const p = localParts(tz, tsSec);
-  return `${p.y}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`;
+  return `${p.y}-${pad2(p.m)}-${pad2(p.d)}`;
 }
 
 /** Adds whole days to a YYYY-MM-DD string (calendar arithmetic, zone independent). */
@@ -75,28 +81,24 @@ export function addDays(day: string, n: number): string {
 
 /** [start, end) in UTC seconds covering local days from..to inclusive. */
 export function dayRange(tz: string, from: string, to = from): { start: number; end: number } {
-  const a = parseDay(from);
-  const b = parseDay(addDays(to, 1));
-  const start = localToUtc(tz, a.y, a.m, a.d);
-  const end = localToUtc(tz, b.y, b.m, b.d);
+  const start = localToUtc(tz, parseDay(from));
+  const end = localToUtc(tz, parseDay(addDays(to, 1)));
   if (end <= start) throw new Error("the end date must not be before the start date");
   return { start, end };
 }
 
 /** The previous full Monday..Sunday week relative to a timestamp, as local days. */
 export function previousWeek(tz: string, tsSec: number): { from: string; to: string } {
-  const p = localParts(tz, tsSec);
-  const today = `${p.y}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`;
-  const thisMonday = addDays(today, -(p.weekday - 1));
+  const thisMonday = addDays(dayKey(tz, tsSec), -(localParts(tz, tsSec).weekday - 1));
   return { from: addDays(thisMonday, -7), to: addDays(thisMonday, -1) };
 }
 
 export function fmtLocal(tz: string, tsSec: number, withDate = true): string {
   const p = localParts(tz, tsSec);
-  const hm = `${String(p.h).padStart(2, "0")}:${String(p.min).padStart(2, "0")}`;
+  const hm = `${pad2(p.h)}:${pad2(p.min)}`;
   if (!withDate) return hm;
   const wd = Object.keys(WEEKDAYS)[p.weekday - 1];
-  return `${wd} ${String(p.d).padStart(2, "0")}/${String(p.m).padStart(2, "0")} ${hm}`;
+  return `${wd} ${pad2(p.d)}/${pad2(p.m)} ${hm}`;
 }
 
 export function fmtDuration(min: number): string {

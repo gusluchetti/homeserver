@@ -21,19 +21,18 @@ export interface Config {
 
 const REQUIRED = ["HOMESTATS_TOKEN", "JELLYFIN_URL", "JELLYFIN_API_KEY", "SONARR_URL", "SONARR_API_KEY", "RADARR_URL", "RADARR_API_KEY", "RESEND_API_KEY", "REPORT_FROM", "REPORT_TO"] as const;
 
-const int = (v: string | undefined, def: number, min: number, max: number, name: string): number => {
-  const n = Number(v ?? def);
-  if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${name} must be an integer between ${min} and ${max}`);
-  return n;
-};
-
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
-  const missing = REQUIRED.filter((k) => !env[k]?.trim());
+  const get = (k: (typeof REQUIRED)[number]) => env[k]?.trim() ?? "";
+  const missing = REQUIRED.filter((k) => !get(k));
   if (missing.length) throw new Error(`Missing required environment variables: ${missing.join(", ")}`);
-  const get = (k: (typeof REQUIRED)[number]) => env[k]!.trim();
+  const int = (name: string, def: number, min: number, max: number): number => {
+    const n = Number(env[name] ?? def);
+    if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${name} must be an integer between ${min} and ${max}`);
+    return n;
+  };
   if (get("HOMESTATS_TOKEN").length < 32) throw new Error("HOMESTATS_TOKEN must be at least 32 characters");
   return {
-    port: int(env.PORT, 8790, 1, 65535, "PORT"),
+    port: int("PORT", 8790, 1, 65535),
     stateDir: env.STATE_DIR ?? "/state",
     timezone: env.TZ ?? "UTC",
     apiToken: get("HOMESTATS_TOKEN"),
@@ -45,10 +44,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     sonarr: { url: get("SONARR_URL"), apiKey: get("SONARR_API_KEY") },
     radarr: { url: get("RADARR_URL"), apiKey: get("RADARR_API_KEY") },
     mail: { apiKey: get("RESEND_API_KEY"), from: get("REPORT_FROM"), to: get("REPORT_TO") },
-    weekly: { weekday: int(env.REPORT_WEEKDAY, 1, 1, 7, "REPORT_WEEKDAY"), hour: int(env.REPORT_HOUR, 8, 0, 23, "REPORT_HOUR") },
+    weekly: { weekday: int("REPORT_WEEKDAY", 1, 1, 7), hour: int("REPORT_HOUR", 8, 0, 23) },
     alerts: {
-      downMinutes: int(env.ALERT_DOWN_MINUTES, 10, 1, 1440, "ALERT_DOWN_MINUTES"),
-      diskFreePct: int(env.ALERT_DISK_FREE_PCT, 10, 1, 50, "ALERT_DISK_FREE_PCT"),
+      downMinutes: int("ALERT_DOWN_MINUTES", 10, 1, 1440),
+      diskFreePct: int("ALERT_DISK_FREE_PCT", 10, 1, 50),
     },
   };
 }

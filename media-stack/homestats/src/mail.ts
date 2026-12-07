@@ -1,5 +1,5 @@
 /** Email through Resend's HTTP API (https://resend.com/docs/api-reference/emails/send-email). */
-import type { FetchLike } from "./collect/http.js";
+import { readJson, type FetchLike } from "./collect/http.js";
 
 export interface Mail {
   subject: string;
@@ -26,7 +26,7 @@ export function resendMailer(opts: { apiKey: string; from: string; to: string; f
       // Resend error bodies are short JSON ({name, message}) without secrets; keep the message for diagnosis.
       let detail = "";
       try {
-        detail = String(((await res.json()) as { message?: string })?.message ?? "").slice(0, 200);
+        detail = String((await readJson<{ message?: string | number }>(res))?.message ?? "").slice(0, 200);
       } catch {
         // ignore
       }

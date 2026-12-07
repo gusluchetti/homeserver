@@ -9,12 +9,13 @@ export interface Category {
 
 export interface Entry {
   id: number;
-  title: string;
-  url: string;
-  comments_url: string;
-  published_at: string;
-  content: string;
-  feed?: { title: string };
+  // Only `id` is guaranteed; the rest is read defensively.
+  title?: string;
+  url?: string;
+  comments_url?: string;
+  published_at?: string;
+  content?: string;
+  feed?: { title?: string };
 }
 
 export interface EntryPage {
@@ -39,6 +40,7 @@ export class Miniflux {
       throw new Error("Miniflux unreachable");
     }
     if (!res.ok) throw new Error(`Miniflux returned HTTP ${res.status}`);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the one place Miniflux JSON becomes a declared type
     return (await res.json()) as T;
   }
 

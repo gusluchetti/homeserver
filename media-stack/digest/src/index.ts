@@ -12,6 +12,7 @@ const mf = new Miniflux(cfg.miniflux.url, cfg.miniflux.apiKey);
 const send = resendMailer(cfg.mail);
 const RETRY_SEC = 15 * 60;
 const now = () => Math.floor(Date.now() / 1000);
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 let state: State | null = loadState(cfg.stateDir);
 let lastFailure = 0;
@@ -40,11 +41,11 @@ async function tick(): Promise<void> {
     saveState(cfg.stateDir, state);
   } catch (e) {
     lastFailure = now();
-    console.error(`digest: failed, retrying in 15 min: ${(e as Error).message}`);
+    console.error(`digest: failed, retrying in 15 min: ${message(e)}`);
   }
 }
 
 console.log(`digest: sending on ISO weekdays ${cfg.days.join(",")} at ${cfg.hour}:00 (${cfg.timezone})`);
-const loop = () => tick().catch((e) => console.error(`digest: ${(e as Error).message}`));
+const loop = () => tick().catch((e: unknown) => console.error(`digest: ${message(e)}`));
 await loop();
-setInterval(loop, 60_000);
+setInterval(() => void loop(), 60_000);

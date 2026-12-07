@@ -25,7 +25,8 @@ export function resendMailer(opts: { apiKey: string; from: string; to: string; f
     if (!res.ok) {
       let detail = "";
       try {
-        detail = String(((await res.json()) as { message?: string })?.message ?? "").slice(0, 200);
+        const body: unknown = await res.json();
+        if (typeof body === "object" && body !== null && "message" in body && typeof body.message === "string") detail = body.message.slice(0, 200);
       } catch {
         // ignore
       }
