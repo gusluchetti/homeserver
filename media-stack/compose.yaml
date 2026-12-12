@@ -3,6 +3,8 @@
 # Images pinned. Sonarr/Radarr/Prowlarr/Jellyfin/qBittorrent/Bazarr are pinned to the versions
 # that were running at cutover (config DBs migrate forward only); bump them one at a time.
 # One /data mount for qBittorrent, Sonarr, Radarr and Lidarr so imports are hardlinks.
+# Every service has a memory limit, a few times what it normally uses: one that leaks is killed and restarted
+# alone instead of filling the machine.
 
 name: media
 
@@ -29,6 +31,7 @@ x-lsio-env: &lsio-env
 services:
   jellyfin:
     <<: *common
+    mem_limit: 4g
     container_name: jellyfin
     hostname: ${JELLYFIN_HOSTNAME:-jellyfin}   # set it to Jellyfin's server name (Dashboard > General), which the apps show
     healthcheck: { <<: *hc, test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8096/health"] }
@@ -45,6 +48,7 @@ services:
 
   qbittorrent:
     <<: *common
+    mem_limit: 2g
     container_name: qbittorrent
     # WebUI answers 403 without a login, so any HTTP answer counts as up (no -f).
     healthcheck: { <<: *hc, test: ["CMD", "curl", "-sS", "-o", "/dev/null", "http://localhost:8081/"] }
@@ -64,6 +68,7 @@ services:
 
   prowlarr:
     <<: *common
+    mem_limit: 512m
     container_name: prowlarr
     healthcheck: { <<: *hc, test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:9696/ping"] }
     dns: [1.1.1.1, 1.0.0.1]          # ISP DNS blocks several indexers; use Cloudflare resolver for these
@@ -76,6 +81,7 @@ services:
 
   sonarr:
     <<: *common
+    mem_limit: 1g
     container_name: sonarr
     healthcheck: { <<: *hc, test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8989/ping"] }
     image: lscr.io/linuxserver/sonarr:4.0.20.3014-ls7
@@ -88,6 +94,7 @@ services:
 
   radarr:
     <<: *common
+    mem_limit: 512m
     container_name: radarr
     healthcheck: { <<: *hc, test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:7878/ping"] }
     image: lscr.io/linuxserver/radarr:7.0.3.10918-ls329
@@ -100,6 +107,7 @@ services:
 
   lidarr:
     <<: *common
+    mem_limit: 1g
     container_name: lidarr
     image: lscr.io/linuxserver/lidarr:3.1.6.5079-ls50
     healthcheck: { <<: *hc, test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8686/ping"] }
@@ -114,6 +122,7 @@ services:
   # and downloads into /data/soulseek, where Lidarr imports from. Driven by soularr below.
   slskd:
     <<: *common
+    mem_limit: 1g
     container_name: slskd
     image: slskd/slskd:0.26.2
     user: "${PUID}:${PGID}"
@@ -142,6 +151,7 @@ services:
   # downloads the best FLAC (else MP3 320) and tells Lidarr to import. Config: scripts/configure-soulseek.py.
   soularr:
     <<: *common
+    mem_limit: 256m
     container_name: soularr
     image: mrusse08/soularr:v1.2.3
     user: "${PUID}:${PGID}"
@@ -158,6 +168,7 @@ services:
 
   bazarr:
     <<: *common
+    mem_limit: 768m
     container_name: bazarr
     healthcheck: { <<: *hc, test: ["CMD", "curl", "-sS", "-o", "/dev/null", "http://localhost:6767/"] }
     image: lscr.io/linuxserver/bazarr:v1.5.0-ls284
@@ -170,6 +181,7 @@ services:
 
   recyclarr:
     <<: *common
+    mem_limit: 384m
     container_name: recyclarr
     image: ghcr.io/recyclarr/recyclarr:9.0.0
     user: "${PUID}:${PGID}"
@@ -184,6 +196,7 @@ services:
 
   caddy:
     <<: *common
+    mem_limit: 256m
     container_name: caddy
     healthcheck: { <<: *hc, test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:2019/config/"] }
     build: ./caddy
@@ -206,6 +219,7 @@ services:
   # ── MCP server for AI assistants ──────────────────────────────────────────
   media-mcp:
     <<: *common
+    mem_limit: 256m
     container_name: media-mcp
     build: ./media-mcp
     image: media-mcp:0.5.0
@@ -240,6 +254,7 @@ services:
 
   cloudflared:
     <<: *common
+    mem_limit: 192m
     container_name: cloudflared
     healthcheck: { <<: *hc, test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"] }
     image: cloudflare/cloudflared:2026.11.2
@@ -255,6 +270,7 @@ services:
   # ── Stats, weekly email, alerts ───────────────────────────────────────────
   socket-proxy:
     <<: *common
+    mem_limit: 128m
     container_name: socket-proxy
     image: lscr.io/linuxserver/socket-proxy:3.4.9
     networks: [dockerapi]               # internal-only network: just homestats can reach it
@@ -269,6 +285,7 @@ services:
 
   homestats:
     <<: *common
+    mem_limit: 384m
     container_name: homestats
     build: ./homestats
     image: homestats:0.1.7
@@ -310,6 +327,7 @@ services:
   # ── RSS reader and digest email ──────────────────────────────────────────
   miniflux-db:
     <<: *common
+    mem_limit: 256m
     container_name: miniflux-db
     image: postgres:19.0-alpine
     environment:
@@ -322,6 +340,7 @@ services:
 
   miniflux:
     <<: *common
+    mem_limit: 192m
     container_name: miniflux
     image: miniflux/miniflux:2.3.6
     dns: [1.1.1.1, 1.0.0.1]           # the default DNS blocks some feeds (hltv.org)
@@ -346,6 +365,7 @@ services:
   # Tuesday and Thursday email: headlines and links from Miniflux since the last digest.
   digest:
     <<: *common
+    mem_limit: 192m
     container_name: digest
     build: ./digest
     image: digest:0.1.4
@@ -376,6 +396,7 @@ services:
   # One share, "lab": everything under SHARE_ROOT, read/write as SMB_USER.
   samba:
     <<: *common
+    mem_limit: 512m
     container_name: samba
     image: ghcr.io/servercontainers/samba:smbd-only-a3.24.1-s4.23.8-r0
     # List form on purpose: compose only fills in ${...} inside variable names in this form.
@@ -395,6 +416,7 @@ services:
   # Ebook library; Readest and other apps read it through OPDS.
   kavita:
     <<: *common
+    mem_limit: 768m
     container_name: kavita
     image: jvmilazz0/kavita:0.9.1
     # Runs as root (its image has no PUID support); its config in APPDATA/kavita is root-owned.

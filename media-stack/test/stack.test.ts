@@ -24,6 +24,7 @@ type Service = {
   volumes?: Volume[];
   networks?: Record<string, unknown>;
   logging?: { options?: Record<string, string> };
+  mem_limit?: string;
 };
 type Stack = { services: Record<string, Service>; networks: Record<string, { internal?: boolean }> };
 
@@ -73,6 +74,10 @@ describe("compose.yaml", () => {
 
   test("every service restarts by itself and rotates its logs", () => {
     expect(failing((_, s) => s.restart === "unless-stopped" && s.logging?.options?.["max-size"] !== undefined)).toEqual([]);
+  });
+
+  test("every service has a memory limit, so one that leaks cannot fill the machine", () => {
+    expect(failing((_, s) => Number(s.mem_limit) >= 64 * 2 ** 20)).toEqual([]);
   });
 
   test("web UIs listen on the LAN address only; the tailnet and the router see a fixed list of ports", () => {
