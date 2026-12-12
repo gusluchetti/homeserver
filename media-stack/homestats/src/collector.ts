@@ -43,6 +43,23 @@ const ALERT_EVERY_SEC = 3600;
 /** After the weekly report fails to send, wait this long before trying again. */
 const WEEKLY_RETRY_SEC = 3600;
 
+const mb = (bytes: number): string => `${(bytes / 2 ** 20).toFixed(0)} MB`;
+
+/** For the mail about a kill or a crash: how the service is doing now, and what to do if it keeps happening. */
+function nowAndNext(c: ContainerSample): string {
+  const use = c.mem === null ? "" : `, using ${mb(c.mem)}${c.memLimit ? ` of ${mb(c.memLimit)}` : ""}`;
+  return [
+    `Now: ${c.state}${c.health ? ` (${c.health})` : ""}${use}.`,
+    "",
+    "What to do",
+    "- Once: nothing. Docker restarts a service whose main process dies.",
+    "- It keeps happening (this mail comes hourly at most): the limit is too tight, or the service leaks.",
+    `    what it was doing:  docker logs --tail 100 ${c.name}`,
+    `    raise the limit:    mem_limit of ${c.name} in media-stack/compose.yaml, then  docker compose up -d ${c.name}`,
+    "- It is down and stays down: a \"is down\" mail follows after the usual wait.",
+  ].join("\n");
+}
+
 interface OpenEvent {
   id: number;
   start_ts: number;
@@ -54,6 +71,8 @@ interface OpenEvent {
 interface Condition {
   kind: string;
   subject: string;
+  /** Added to the alert mail only: what is going on now and what to do about it. */
+  advice?: () => string;
   active: boolean;
   alertAfterSec: number;
   down: string;
@@ -112,7 +131,7 @@ export class Monitor {
     }
     const ev = this.openEvent(c.kind, c.subject);
     if (c.active && ev && !ev.alerted && now - ev.start_ts >= c.alertAfterSec) {
-      const text = `${c.down}\nSince ${this.at(ev.start_ts)} (${fmtDuration((now - ev.start_ts) / 60)}).\n${c.detail}`;
+      const text = `${c.down}\nSince ${this.at(ev.start_ts)} (${fmtDuration((now - ev.start_ts) / 60)}).\n${c.detail}${c.advice ? `\n\n${c.advice()}` : ""}`;
       const ok = await this.send(`[homeserver] ${c.down}`, text, { key: `${c.kind}:${c.subject}`, now });
       if (ok) this.db.run("UPDATE events SET alerted = 1 WHERE id = ?", [ev.id]);
     }
@@ -207,7 +226,7 @@ export class Monitor {
     const cap = c.memLimit ? `Its memory limit is ${(c.memLimit / 2 ** 20).toFixed(0)} MB.` : "It has no memory limit.";
     const happened = async (kind: string, what: string, detail: string): Promise<void> => {
       const r = this.db.run("INSERT INTO events (kind, subject, start_ts, end_ts, detail) VALUES (?, ?, ?, ?, ?)", [kind, c.name, now, now, detail]);
-      const ok = await this.send(`[homeserver] ${c.name} ${what}`, `${c.name} ${what} at ${this.at(now)}.\n${detail}`, { key: `${kind}:${c.name}`, now });
+      const ok = await this.send(`[homeserver] ${c.name} ${what}`, `${c.name} ${what} at ${this.at(now)}.\n${detail}\n\n${nowAndNext(c)}`, { key: `${kind}:${c.name}`, now });
       if (ok) this.db.run("UPDATE events SET alerted = 1 WHERE id = ?", [r.lastInsertRowid]);
     };
     if (c.oomKills > 0) await happened("oom_kill", "ran out of memory", `The kernel killed ${c.oomKills === 1 ? "a process" : `${c.oomKills} processes`} in it. ${cap}`);
@@ -227,6 +246,18 @@ export class Monitor {
       down: `Memory almost full: ${freePct.toFixed(1)}% available`,
       up: `Memory OK again: ${freePct.toFixed(1)}% available`,
       detail: `${((h.memTotal - h.memUsed) / 2 ** 30).toFixed(1)} GB available of ${(h.memTotal / 2 ** 30).toFixed(1)} GB.`,
+      advice: () => {
+        const top = this.db.query<{ name: string; mem: number }, [number]>("SELECT name, mem FROM container_samples WHERE ts = ? AND mem IS NOT NULL ORDER BY mem DESC LIMIT 5").all(now);
+        return [
+          `Using the most now: ${top.map((c) => `${c.name} ${mb(c.mem)}`).join(", ") || "no service reported"}.`,
+          "",
+          "What to do",
+          "- A service far above its usual: restart it with  docker compose restart <name>  (in media-stack).",
+          "- None stands out: the memory is going to programs outside the stack. On the machine:",
+          "    ps -eo rss,comm --sort=-rss | head -15",
+          "- Nothing done: earlyoom ends the largest program before the machine freezes.",
+        ].join("\n");
+      },
     });
   }
 

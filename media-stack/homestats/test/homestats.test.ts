@@ -210,6 +210,8 @@ describe("monitor", () => {
     expect(sent).toHaveLength(0);
     await m.tick(T0 + 5 * 60);
     expect(sent[0]?.subject).toBe("[homeserver] Memory almost full: 7.5% available");
+    expect(sent[0]?.text).toMatch(/Using the most now: \w+ 477 MB/);
+    expect(sent[0]?.text).toContain("ps -eo rss,comm --sort=-rss");
     state.host = host({ memUsed: 14.2e9 }); // 11.25 %: inside the 2-point margin, still open
     await m.tick(T0 + 6 * 60);
     expect(sent).toHaveLength(1);
@@ -226,6 +228,9 @@ describe("monitor", () => {
     expect(sent[0]?.subject).toBe("[homeserver] sonarr ran out of memory");
     expect(sent[0]?.text).toContain("killed 2 processes");
     expect(sent[0]?.text).toContain("limit is 1024 MB");
+    expect(sent[0]?.text).toContain("Now: running (healthy), using 477 MB of 1024 MB.");
+    expect(sent[0]?.text).toContain("docker logs --tail 100 sonarr");
+    expect(sent[0]?.text).toContain("docker compose up -d sonarr");
     state.containers = [ctr("jellyfin"), ctr("sonarr", true, { oomKills: 1, restarts: 1 })];
     await m.tick(T0 + 120);
     expect(sent.map((s) => s.subject)).toEqual(["[homeserver] sonarr ran out of memory", "[homeserver] sonarr crashed and was restarted"]);
