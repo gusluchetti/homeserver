@@ -1,5 +1,5 @@
 /**
- * One tick per minute: store samples, track incidents, send alerts. One slow pass per hour: library additions,
+ * One tick per minute: store samples, track incidents (down, out of memory, disk, power), send alerts. One slow pass per hour: library additions,
  * titles added to Sonarr/Radarr, folder sizes, pruning. The weekly report goes out on the first tick after its slot.
  */
 import type { Database } from "bun:sqlite";
@@ -32,6 +32,7 @@ export interface MonitorOptions {
   timezone: string;
   downMinutes: number;
   diskFreePct: number;
+  memFreePct: number;
   weekly: { weekday: number; hour: number };
   log?: (msg: string) => void;
 }
@@ -138,6 +139,7 @@ export class Monitor {
       [now, interval, h.cpu, h.load1, h.memUsed, h.memTotal, h.cpuTemp, h.gpuUtil, h.gpuMemMb, h.gpuTemp, h.gpuPower, h.diskUsed, h.diskTotal, h.onAc, h.bootTs],
     );
     await this.containers(now);
+    await this.memory(now, h);
     await this.diskAndPower(now, h);
     await this.attempt("plays", async () => {
       const plays = await this.o.sources.plays();
@@ -193,10 +195,39 @@ export class Monitor {
         detail: c.state !== "running" ? `state: ${c.state}` : `health check: ${c.health}`,
       });
     }
+    for (const c of containers) await this.memoryTrouble(now, c);
     // A container removed from the project (e.g. `docker compose rm`) closes its incident quietly.
     const names = new Set(containers.map((c) => c.name));
     const open = db.query<{ id: number; subject: string }, []>("SELECT id, subject FROM events WHERE kind = 'service_down' AND end_ts IS NULL").all();
     for (const ev of open) if (!names.has(ev.subject)) db.run("UPDATE events SET end_ts = ? WHERE id = ?", [now, ev.id]);
+  }
+
+  /** A kill or a crash is over the moment it is seen: recorded as an incident of no length and mailed at once (hourly at most). */
+  private async memoryTrouble(now: number, c: ContainerSample): Promise<void> {
+    const cap = c.memLimit ? `Its memory limit is ${(c.memLimit / 2 ** 20).toFixed(0)} MB.` : "It has no memory limit.";
+    const happened = async (kind: string, what: string, detail: string): Promise<void> => {
+      const r = this.db.run("INSERT INTO events (kind, subject, start_ts, end_ts, detail) VALUES (?, ?, ?, ?, ?)", [kind, c.name, now, now, detail]);
+      const ok = await this.send(`[homeserver] ${c.name} ${what}`, `${c.name} ${what} at ${this.at(now)}.\n${detail}`, { key: `${kind}:${c.name}`, now });
+      if (ok) this.db.run("UPDATE events SET alerted = 1 WHERE id = ?", [r.lastInsertRowid]);
+    };
+    if (c.oomKills > 0) await happened("oom_kill", "ran out of memory", `The kernel killed ${c.oomKills === 1 ? "a process" : `${c.oomKills} processes`} in it. ${cap}`);
+    if (c.restarts > 0) await happened("restart", "crashed and was restarted", `Docker restarted it ${c.restarts === 1 ? "once" : `${c.restarts} times`} in the last minute; a crash that follows a kill above was the memory limit. ${cap}`);
+  }
+
+  /** The whole machine: what programs could still get, as the kernel estimates it (MemAvailable). */
+  private async memory(now: number, h: HostSample): Promise<void> {
+    if (h.memUsed === null || !h.memTotal) return;
+    const freePct = ((h.memTotal - h.memUsed) / h.memTotal) * 100;
+    const limit = this.o.memFreePct + (this.openEvent("mem_low", "memory") ? 2 : 0); // 2-point hysteresis
+    await this.condition(now, {
+      kind: "mem_low",
+      subject: "memory",
+      active: freePct < limit,
+      alertAfterSec: 300,
+      down: `Memory almost full: ${freePct.toFixed(1)}% available`,
+      up: `Memory OK again: ${freePct.toFixed(1)}% available`,
+      detail: `${((h.memTotal - h.memUsed) / 2 ** 30).toFixed(1)} GB available of ${(h.memTotal / 2 ** 30).toFixed(1)} GB.`,
+    });
   }
 
   private async diskAndPower(now: number, h: HostSample): Promise<void> {

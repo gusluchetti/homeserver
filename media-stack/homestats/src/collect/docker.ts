@@ -1,5 +1,5 @@
 /**
- * Container state, health and resource use, read through a socket proxy that only allows GET /containers/*.
+ * Container state, health, resource use, out-of-memory kills and restarts, read through a socket proxy that only allows GET /containers/*.
  * CPU is a share of the whole machine (all cores = 100 %), computed from deltas between our own samples.
  */
 import { getJson, type FetchLike } from "./http.js";
@@ -13,7 +13,20 @@ export interface ContainerSample {
   mem: number | null;
   rx: number | null;
   tx: number | null;
+  /** The container's memory cap in bytes; null when it has none. */
+  memLimit: number | null;
+  /** Times the kernel killed a process in it for exceeding that cap, since our previous sample. */
+  oomKills: number;
+  /** Times Docker restarted it after its main process died, since our previous sample. */
+  restarts: number;
 }
+
+/** Cumulative counts behind `oomKills` and `restarts`. */
+interface Trouble {
+  ooms: number;
+  restarts: number;
+}
+type Memory = Pick<ContainerSample, "memLimit" | "oomKills" | "restarts">;
 
 /** Cumulative counters of the previous sample, by container id. */
 interface Counters {
@@ -25,12 +38,13 @@ interface Counters {
 
 // Docker Engine API responses: only the fields read here.
 type RawContainer = { Id?: string; Names?: string[]; State?: string; Status?: string };
-type RawMemory = { usage?: number; stats?: { inactive_file?: number; total_inactive_file?: number } };
+type RawMemory = { usage?: number; failcnt?: number; stats?: { inactive_file?: number; total_inactive_file?: number } };
 type RawStats = {
   cpu_stats?: { cpu_usage?: { total_usage?: number }; system_cpu_usage?: number };
   memory_stats?: RawMemory;
   networks?: Record<string, { rx_bytes?: number; tx_bytes?: number } | null>;
 };
+type RawInspect = { RestartCount?: number; HostConfig?: { Memory?: number } };
 
 /** Health from the `Status` text: "Up 3 minutes (healthy)", "Up 1 second (health: starting)". */
 export function parseHealth(status: string): string | null {
@@ -59,8 +73,16 @@ function counters(st: RawStats | null): Counters {
   return { cpuTotal: cpu?.cpu_usage?.total_usage ?? NaN, system: cpu?.system_cpu_usage ?? NaN, rx, tx };
 }
 
+/** Kills and restarts since the previous sample. A restart empties the kernel's kill counter, so after one every kill counted is new. */
+function troubleSince(cur: Trouble, prev: Trouble | undefined): Pick<Memory, "oomKills" | "restarts"> {
+  if (!prev) return { oomKills: 0, restarts: 0 };
+  const restarts = Math.max(0, cur.restarts - prev.restarts);
+  return { oomKills: restarts > 0 || cur.ooms < prev.ooms ? cur.ooms : cur.ooms - prev.ooms, restarts };
+}
+
 export class DockerCollector {
   private readonly prev = new Map<string, Counters>();
+  private readonly prevTrouble = new Map<string, Trouble>();
 
   constructor(
     private readonly baseUrl: string,
@@ -84,7 +106,7 @@ export class DockerCollector {
         if (/^[0-9a-f]{12}_/.test(name)) return null;
         const state = c.State ?? "unknown";
         const health = parseHealth(c.Status ?? "");
-        const s = { name, state, health, up: isUp(state, health), cpu: null, mem: null, rx: null, tx: null };
+        const s = { name, state, health, up: isUp(state, health), cpu: null, mem: null, rx: null, tx: null, memLimit: null, oomKills: 0, restarts: 0 };
         if (state !== "running") return s;
         running.add(id);
         try {
@@ -95,17 +117,27 @@ export class DockerCollector {
       }),
     );
     for (const id of this.prev.keys()) if (!running.has(id)) this.prev.delete(id);
+    for (const id of this.prevTrouble.keys()) if (!running.has(id)) this.prevTrouble.delete(id);
     return out.filter((s) => s !== null).sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  private async usage(id: string): Promise<Pick<ContainerSample, "cpu" | "mem" | "rx" | "tx">> {
-    const st = await this.get<RawStats>(`/containers/${id}/stats?stream=false&one-shot=true`);
+  /** `failcnt` is the kernel's count of out-of-memory kills in the container's cgroup; `RestartCount` is Docker's of restarts it did itself. */
+  private memory(id: string, st: RawStats | null, info: RawInspect | null): Memory {
+    const cur = { ooms: st?.memory_stats?.failcnt ?? 0, restarts: info?.RestartCount ?? 0 };
+    const since = troubleSince(cur, this.prevTrouble.get(id));
+    this.prevTrouble.set(id, cur);
+    return { memLimit: info?.HostConfig?.Memory || null, ...since };
+  }
+
+  private async usage(id: string): Promise<Omit<ContainerSample, "name" | "state" | "health" | "up">> {
+    const [st, info] = await Promise.all([this.get<RawStats>(`/containers/${id}/stats?stream=false&one-shot=true`), this.get<RawInspect>(`/containers/${id}/json`)]);
+    const memory = this.memory(id, st, info);
     const cur = counters(st);
     const valid = Number.isFinite(cur.cpuTotal) && Number.isFinite(cur.system);
     const p = this.prev.get(id);
     if (valid) this.prev.set(id, cur);
     const mem = memoryUsed(st?.memory_stats);
-    if (!p) return { cpu: null, mem, rx: null, tx: null };
+    if (!p) return { cpu: null, mem, rx: null, tx: null, ...memory };
     const cpuOk = valid && cur.system > p.system && cur.cpuTotal >= p.cpuTotal;
     return {
       cpu: cpuOk ? Math.min(100, ((cur.cpuTotal - p.cpuTotal) / (cur.system - p.system)) * 100) : null,
@@ -113,6 +145,7 @@ export class DockerCollector {
       // Counters reset when a container restarts: count from zero then.
       rx: cur.rx >= p.rx ? cur.rx - p.rx : cur.rx,
       tx: cur.tx >= p.tx ? cur.tx - p.tx : cur.tx,
+      ...memory,
     };
   }
 }

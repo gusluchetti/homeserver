@@ -24,13 +24,21 @@ const INCIDENT_LABEL: Record<string, string> = {
   host_down: "Server offline",
   service_down: "Service down",
   disk_low: "Disk almost full",
+  mem_low: "Memory almost full",
+  oom_kill: "out of memory",
+  restart: "crashed, restarted",
   on_battery: "On battery",
 };
 const incidentLabel = (i: Incident): string => INCIDENT_LABEL[i.kind] ?? i.kind;
+/** Incidents about one service; the others are about the machine. */
+const ABOUT_SERVICE: Record<string, string> = { service_down: "down", oom_kill: "out of memory", restart: "crashed, restarted" };
 
 function incidentLine(i: Incident): string {
-  const what = i.kind === "service_down" ? `${i.subject} down` : incidentLabel(i);
-  return `${what}: ${i.start} → ${i.end ?? "ongoing"} (${fmtDuration(i.minutes)})${i.detail ? `, ${i.detail}` : ""}`;
+  const about = ABOUT_SERVICE[i.kind];
+  const what = about ? `${i.subject} ${about}` : incidentLabel(i);
+  // A kill or a crash happens at one moment.
+  const when = i.end === i.start ? i.start : `${i.start} → ${i.end ?? "ongoing"} (${fmtDuration(i.minutes)})`;
+  return `${what}: ${when}${i.detail ? `, ${i.detail}` : ""}`;
 }
 
 /** "  Label: a, b" as one line, or nothing for an empty list. */
@@ -177,8 +185,8 @@ function tiles(r: Report, added: number): string {
 function incidentsHtml(incidents: Incident[]): string[] {
   if (!incidents.length) return [h2("incidents"), para(`<span style="color:${C.good}">none</span>`)];
   const row = (i: Incident): Row => [
-    i.kind === "service_down" ? i.subject : incidentLabel(i),
-    `${fmtDuration(i.minutes)}${i.end === null ? ", ongoing" : ""}\n${i.start}${i.detail ? ` · ${i.detail}` : ""}`,
+    ABOUT_SERVICE[i.kind] ? i.subject : incidentLabel(i),
+    `${i.end === i.start ? incidentLabel(i) : fmtDuration(i.minutes)}${i.end === null ? ", ongoing" : ""}\n${i.start}${i.detail ? ` · ${i.detail}` : ""}`,
   ];
   return [h2("incidents"), rows(incidents.map(row))];
 }

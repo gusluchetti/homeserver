@@ -4,7 +4,7 @@
 # that were running at cutover (config DBs migrate forward only); bump them one at a time.
 # One /data mount for qBittorrent, Sonarr, Radarr and Lidarr so imports are hardlinks.
 # Every service has a memory limit, a few times what it normally uses: one that leaks is killed and restarted
-# alone instead of filling the machine.
+# alone instead of filling the machine, and homestats mails when that happens.
 
 name: media
 
@@ -288,7 +288,7 @@ services:
     mem_limit: 384m
     container_name: homestats
     build: ./homestats
-    image: homestats:0.1.7
+    image: homestats:0.1.8
     user: "${PUID}:${PGID}"
     networks: [media, dockerapi]
     dns: [1.1.1.1, 1.0.0.1]
@@ -313,6 +313,7 @@ services:
       REPORT_HOUR: "8"
       ALERT_DOWN_MINUTES: "10"
       ALERT_DISK_FREE_PCT: "10"
+      ALERT_MEM_FREE_PCT: "10"          # mail when less than this share of memory is still available
     volumes:
       - ${APPDATA}/homestats:/state     # SQLite: samples, rollups, events
       - ${DATA_ROOT}:/data:ro           # disk usage + folder sizes

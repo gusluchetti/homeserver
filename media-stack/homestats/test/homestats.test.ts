@@ -68,6 +68,7 @@ describe("docker", () => {
           { Id: "b", Names: ["/bazarr"], State: "exited", Status: "Exited (0) 1 hour ago" },
         ]);
       }
+      if (u.endsWith("/json")) return Response.json({ RestartCount: 0, HostConfig: { Memory: 0 } });
       n += 1;
       return Response.json({
         cpu_stats: { cpu_usage: { total_usage: n * 1000 }, system_cpu_usage: n * 10000 },
@@ -81,6 +82,33 @@ describe("docker", () => {
     expect(first.find((c) => c.name === "bazarr")).toMatchObject({ up: false, state: "exited" });
     const second = await d.sample();
     expect(second.find((c) => c.name === "jellyfin")).toMatchObject({ cpu: 10, rx: 500, tx: 50 });
+  });
+
+  test("out-of-memory kills and restarts are counted from the previous sample; a restart empties the kill counter", async () => {
+    const seen = [
+      { failcnt: 0, RestartCount: 0 },
+      { failcnt: 2, RestartCount: 0 }, // two kills, container survived
+      { failcnt: 2, RestartCount: 0 }, // nothing new
+      { failcnt: 1, RestartCount: 1 }, // main process killed, restarted, one more kill since
+    ];
+    let n = -1;
+    const f = (async (input: string | URL | Request) => {
+      const u = String(input);
+      if (u.includes("/containers/json")) {
+        n += 1;
+        return Response.json([{ Id: "a", Names: ["/sonarr"], State: "running", Status: "Up 1 hour (healthy)" }]);
+      }
+      if (u.endsWith("/containers/a/json")) return Response.json({ RestartCount: seen[n]?.RestartCount, HostConfig: { Memory: 1024 * 2 ** 20 } });
+      return Response.json({ cpu_stats: { cpu_usage: { total_usage: n }, system_cpu_usage: n * 10 }, memory_stats: { usage: 1e6, failcnt: seen[n]?.failcnt } });
+    }) as any;
+    const d = new DockerCollector("http://proxy:2375", "media", f);
+    const got: [number, number][] = [];
+    for (const _ of seen) {
+      const [c] = await d.sample();
+      expect(c?.memLimit).toBe(1024 * 2 ** 20);
+      got.push([c?.oomKills ?? -1, c?.restarts ?? -1]);
+    }
+    expect(got).toEqual([[0, 0], [2, 0], [0, 0], [1, 1]]);
   });
 });
 
@@ -104,7 +132,7 @@ const host = (over: Partial<HostSample> = {}): HostSample => ({
   diskUsed: 275e9, diskTotal: 428e9, onAc: 1, bootTs: 1764600000, ...over,
 });
 const ctr = (name: string, up = true, over: Partial<ContainerSample> = {}): ContainerSample => ({
-  name, state: "running", health: up ? "healthy" : "unhealthy", up, cpu: 2, mem: 500e6, rx: 1e6, tx: 2e6, ...over,
+  name, state: "running", health: up ? "healthy" : "unhealthy", up, cpu: 2, mem: 500e6, rx: 1e6, tx: 2e6, memLimit: 1024 * 2 ** 20, oomKills: 0, restarts: 0, ...over,
 });
 
 function harness() {
@@ -123,7 +151,7 @@ function harness() {
     dirSizes: async () => [{ name: "tv", bytes: 100e9, files: 10 }],
     files: async () => ({ books: { total: 3, added: ["Dune"] }, share: { gb: 12.5, folders: [{ name: "data", gb: 12 }, { name: "appdata", gb: 0.5 }] } }),
   };
-  const m = new Monitor({ db, sources, mail: async (x) => void sent.push(x), timezone: TZ, downMinutes: 10, diskFreePct: 10, weekly: { weekday: 1, hour: 8 }, log: () => {} });
+  const m = new Monitor({ db, sources, mail: async (x) => void sent.push(x), timezone: TZ, downMinutes: 10, diskFreePct: 10, memFreePct: 10, weekly: { weekday: 1, hour: 8 }, log: () => {} });
   return { db, sent, state, m, sources };
 }
 
@@ -175,6 +203,46 @@ describe("monitor", () => {
     expect(sent.at(-1)?.subject).toContain("running on battery");
   });
 
+  test("memory almost full: alert after five minutes, recovery above the margin", async () => {
+    const { m, sent, state } = harness();
+    state.host = host({ memUsed: 14.8e9 }); // 7.5 % available
+    for (let i = 0; i <= 4; i++) await m.tick(T0 + i * 60);
+    expect(sent).toHaveLength(0);
+    await m.tick(T0 + 5 * 60);
+    expect(sent[0]?.subject).toBe("[homeserver] Memory almost full: 7.5% available");
+    state.host = host({ memUsed: 14.2e9 }); // 11.25 %: inside the 2-point margin, still open
+    await m.tick(T0 + 6 * 60);
+    expect(sent).toHaveLength(1);
+    state.host = host();
+    await m.tick(T0 + 7 * 60);
+    expect(sent.at(-1)?.subject).toBe("[homeserver] Memory OK again: 50.0% available");
+  });
+
+  test("a service that runs out of memory or crashes is mailed at once, hourly at most, and listed in the report", async () => {
+    const { m, sent, state, db } = harness();
+    await m.tick(T0);
+    state.containers = [ctr("jellyfin"), ctr("sonarr", true, { oomKills: 2 })];
+    await m.tick(T0 + 60);
+    expect(sent[0]?.subject).toBe("[homeserver] sonarr ran out of memory");
+    expect(sent[0]?.text).toContain("killed 2 processes");
+    expect(sent[0]?.text).toContain("limit is 1024 MB");
+    state.containers = [ctr("jellyfin"), ctr("sonarr", true, { oomKills: 1, restarts: 1 })];
+    await m.tick(T0 + 120);
+    expect(sent.map((s) => s.subject)).toEqual(["[homeserver] sonarr ran out of memory", "[homeserver] sonarr crashed and was restarted"]);
+    expect(db.query("SELECT kind, alerted FROM events WHERE subject = 'sonarr' ORDER BY id").all()).toEqual([
+      { kind: "oom_kill", alerted: 1 },
+      { kind: "oom_kill", alerted: 0 }, // within the hour: recorded, not mailed again
+      { kind: "restart", alerted: 1 },
+    ]);
+    state.containers = [ctr("jellyfin"), ctr("sonarr")];
+    await m.tick(T0 + 180);
+    expect(sent).toHaveLength(2);
+    const text = renderText(buildReport(db, { tz: TZ, from: "2026-12-01", to: "2026-12-01", now: T0 + 240 }));
+    expect(text).toContain("sonarr out of memory: ");
+    expect(text).toContain("sonarr crashed, restarted: ");
+    expect(text).not.toContain("(0 min)");
+  });
+
   test("weekly report goes out once, at Monday 08:00 local, not for the install week", async () => {
     const { m, sent } = harness();
     await m.tick(T0); // installed Tuesday: last week is skipped
@@ -203,7 +271,7 @@ describe("monitor", () => {
       sent.push(x);
     };
     const sources: Sources = { ...base.sources, files: async () => ({ books: { total: 0, added: [] }, share: { gb: 0, folders: [] } }) };
-    const m = new Monitor({ db, sources, mail, timezone: TZ, downMinutes: 10, diskFreePct: 10, weekly: { weekday: 1, hour: 8 }, log: () => {} });
+    const m = new Monitor({ db, sources, mail, timezone: TZ, downMinutes: 10, diskFreePct: 10, memFreePct: 10, weekly: { weekday: 1, hour: 8 }, log: () => {} });
     const sun = Date.parse("2026-12-06T15:00:00Z") / 1000;
     for (let i = 0; i < 3; i++) await m.tick(sun + i * 60); // data in the week being reported
     const mon0800 = Date.parse("2026-12-07T11:00:00Z") / 1000;

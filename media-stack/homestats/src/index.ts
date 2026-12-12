@@ -15,6 +15,7 @@ const monitor = new Monitor({
   timezone: config.timezone,
   downMinutes: config.alerts.downMinutes,
   diskFreePct: config.alerts.diskFreePct,
+  memFreePct: config.alerts.memFreePct,
   weekly: config.weekly,
 });
 

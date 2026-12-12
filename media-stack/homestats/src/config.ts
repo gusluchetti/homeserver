@@ -16,7 +16,7 @@ export interface Config {
   mail: { apiKey: string; from: string; to: string };
   /** Weekly report: ISO weekday (1 = Monday) and local hour. */
   weekly: { weekday: number; hour: number };
-  alerts: { downMinutes: number; diskFreePct: number };
+  alerts: { downMinutes: number; diskFreePct: number; memFreePct: number };
 }
 
 const REQUIRED = ["HOMESTATS_TOKEN", "JELLYFIN_URL", "JELLYFIN_API_KEY", "SONARR_URL", "SONARR_API_KEY", "RADARR_URL", "RADARR_API_KEY", "RESEND_API_KEY", "REPORT_FROM", "REPORT_TO"] as const;
@@ -48,6 +48,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     alerts: {
       downMinutes: int("ALERT_DOWN_MINUTES", 10, 1, 1440),
       diskFreePct: int("ALERT_DISK_FREE_PCT", 10, 1, 50),
+      memFreePct: int("ALERT_MEM_FREE_PCT", 10, 1, 50),
     },
   };
 }
