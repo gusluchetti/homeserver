@@ -1,0 +1,60 @@
+#!/usr/bin/nft -f
+# Firewall for this machine. Its own table, so Docker and Tailscale rules are left alone.
+#
+#   install or update (now and at every boot):  sudo ./install.sh
+#   see it, with counters:                      sudo nft list table inet hostfw
+#   turn off:                                   sudo systemctl disable --now hostfw
+#
+# Its own unit, not /etc/nftables.conf: that file starts with "flush ruleset", which would
+# also wipe Docker's rules. The first time, run it at the machine or keep a second SSH session
+# open, so a mistake cannot lock you out.
+#
+# What it does:
+#   - Services running directly on the machine (SSH, KDE Connect) answer only the home
+#     network and your own tailnet devices. Everything else is refused.
+#   - The droplet (a public server that could be broken into) may reach the two monitoring
+#     ports and nothing else, whatever the Tailscale policy says.
+# What it does not do:
+#   - Ports that Docker publishes are not filtered here by address; each one is limited by
+#     the address it is published on in its compose file (LAN, tailnet, or everywhere).
+
+table inet hostfw
+delete table inet hostfw
+
+# LAN and DROPLET: this network's addresses, in a file that is not in git (see hostfw.local.nft.example).
+include "/etc/nftables.d/hostfw.local.nft"
+
+table inet hostfw {
+	chain input {
+		type filter hook input priority filter; policy drop;
+
+		ct state established,related accept
+		ct state invalid drop
+		iifname "lo" accept
+		meta l4proto { icmp, ipv6-icmp } accept
+
+		# The droplet never talks to this machine itself.
+		ip saddr $DROPLET drop
+
+		# Containers talking to the machine they run on.
+		iifname { "docker0", "br-*" } accept
+
+		# Your own devices over the tailnet (the Tailscale policy decides who that is).
+		iifname "tailscale0" accept
+		udp dport 41641 accept comment "Tailscale direct connections"
+
+		# The home network.
+		ip saddr $LAN tcp dport 22 accept comment "SSH"
+		ip saddr $LAN meta l4proto { tcp, udp } th dport 1716 accept comment "KDE Connect"
+		ip saddr $LAN udp dport 5353 accept comment "mDNS"
+		udp dport 68 accept comment "DHCP"
+	}
+
+	chain forward {
+		# Runs before Docker: a drop here is final, an accept is still up to Docker.
+		type filter hook forward priority -10; policy accept;
+
+		ip saddr $DROPLET tcp dport { 8428, 9428 } accept comment "monitoring: numbers, logs"
+		ip saddr $DROPLET ct state new drop
+	}
+}

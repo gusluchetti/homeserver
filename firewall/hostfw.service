@@ -1,0 +1,13 @@
+[Unit]
+Description=Host firewall (nftables table inet hostfw)
+Before=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/nft -f /etc/nftables.d/hostfw.nft
+ExecStop=/usr/bin/nft delete table inet hostfw
+
+[Install]
+WantedBy=multi-user.target

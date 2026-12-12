@@ -7,3 +7,5 @@ SteamTokenDumper.cache
 *.db
 *.crash
 *.new
+# Firewall: the addresses of this network
+firewall/hostfw.local.nft

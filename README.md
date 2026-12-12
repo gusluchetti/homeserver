@@ -11,6 +11,7 @@ instance for Steam card idling, and monitoring for the machines on my tailnet.
 | `media-stack/` | the services in `compose.yaml`, plus three small apps of my own: `media-mcp`, an MCP server that lets an AI assistant find, request and pick releases; `homestats`, which collects metrics and sends a weekly email and alerts; and `digest`, a twice-weekly email of headlines from Miniflux |
 | `asf/` | ArchiSteamFarm |
 | `monitoring/` | Grafana, VictoriaMetrics and VictoriaLogs; its own Compose project, reached through the media stack's Caddy |
+| `firewall/` | nftables rules for the machine itself (not for ports Docker publishes); `sudo firewall/install.sh` |
 | `sites/` | Caddy site files of other projects on the machine, one each, imported by the media stack's Caddy |
 
 ## running
