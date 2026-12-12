@@ -1,0 +1,9 @@
+[Unit]
+Description=Nightly, half an hour after the droplet writes its backup
+
+[Timer]
+OnCalendar=*-*-* 06:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

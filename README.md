@@ -13,6 +13,7 @@ instance for Steam card idling, and monitoring for the machines on my tailnet.
 | `monitoring/` | Grafana, VictoriaMetrics and VictoriaLogs; its own Compose project, reached through the media stack's Caddy |
 | `firewall/` | nftables rules for the machine itself (not for ports Docker publishes); `sudo firewall/install.sh` |
 | `sites/` | Caddy site files of other projects on the machine, one each, imported by the media stack's Caddy |
+| `backups/` | a nightly copy of the droplet's database backups, pulled with a key that can only read them; set-up steps are at the top of `pull-droplet.sh` |
 
 ## running
 
@@ -34,8 +35,8 @@ description of what it sets up, and all of them are safe to run again: `python3 
 
 ## outside this repo
 
-- DNS: `<app>.HOME_DOMAIN` records point at the server's Tailscale IP, so only devices on my tailnet can
-  open the web UIs.
+- DNS: one wildcard record, `*.HOME_DOMAIN`, points at the server's Tailscale IP, so only devices on my
+  tailnet can open the web UIs and a new name needs only a site file.
 - The MCP server is the only public service. It goes through a Cloudflare tunnel and needs a
   passphrase to sign in.
 - The router forwards two ports: `TORRENT_PORT` for qBittorrent and `SLSK_PORT` for Soulseek.

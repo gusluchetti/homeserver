@@ -1,0 +1,7 @@
+[Unit]
+Description=Copy the droplet's database backups to this machine
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/Github/homeserver/backups/.env
+ExecStart=%h/Github/homeserver/backups/pull-droplet.sh
