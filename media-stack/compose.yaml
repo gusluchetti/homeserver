@@ -208,6 +208,7 @@ services:
       HOME_DOMAIN: ${HOME_DOMAIN}       # sites are <app>.${HOME_DOMAIN} (Caddyfile)
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../sites:/etc/caddy/sites:ro   # other projects' sites (imported by the Caddyfile)
       - caddy_data:/data              # certificates + ACME account (Docker volume: root-owned, no host perms needed)
       - caddy_config:/config
     ports:

@@ -10,6 +10,7 @@ instance for Steam card idling.
 | --- | --- |
 | `media-stack/` | the services in `compose.yaml`, plus three small apps of my own: `media-mcp`, an MCP server that lets an AI assistant find, request and pick releases; `homestats`, which collects metrics and sends a weekly email and alerts; and `digest`, a twice-weekly email of headlines from Miniflux |
 | `asf/` | ArchiSteamFarm |
+| `sites/` | Caddy site files of other projects on the machine, one each, imported by the media stack's Caddy |
 
 ## running
 

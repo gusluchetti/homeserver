@@ -40,3 +40,7 @@ books.{$HOME_DOMAIN} {
 	import secure
 	reverse_proxy kavita:5000
 }
+
+# Sites of other projects on this machine: one file each in ../sites, owned by that project.
+# They can use the (secure) snippet above. Their services join the "media" network.
+import /etc/caddy/sites/*.caddy
