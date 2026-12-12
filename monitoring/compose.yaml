@@ -1,0 +1,86 @@
+# monitoring: dashboards, metrics and logs for the machines on the tailnet.
+# Separate from media-stack on purpose: stop or remove it without touching anything else.
+#
+#   Grafana          https://grafana.HOME_DOMAIN  (tailnet only, via the media Caddy)
+#   VictoriaMetrics  pulls from the targets in scrape.yaml, and takes pushes on
+#                    TS_IP:8428 (tailnet only); kept 90 days
+#   VictoriaLogs     receives logs on TS_IP:9428 (tailnet only); kept 30 days
+#
+# HOME_DOMAIN and TS_IP come from .env (see .env.example); they match media-stack's.
+# Nothing here listens on the LAN or the internet. Images pinned; bump one at a time.
+
+name: monitoring
+
+x-common: &common
+  restart: unless-stopped
+  networks: [monitoring]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  grafana:
+    <<: *common
+    image: grafana/grafana:13.4.0
+    mem_limit: 640m
+    # Reached as https://grafana.HOME_DOMAIN through the media stack's Caddy (../sites).
+    networks:
+      monitoring:
+      media: { aliases: [grafana] }
+    environment:
+      GF_SERVER_ROOT_URL: https://grafana.${HOME_DOMAIN}
+      GF_INSTALL_PLUGINS: victoriametrics-logs-datasource
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+  victoriametrics:
+    <<: *common
+    image: victoriametrics/victoria-metrics:v1.158.0
+    mem_limit: 400m
+    command:
+      - -storageDataPath=/storage
+      - -retentionPeriod=90d
+      - -promscrape.config=/etc/scrape.yaml
+      - -memory.allowedBytes=200MB
+    # Machines that cannot be reached from here push their numbers in (tailnet only).
+    ports: ["${TS_IP}:8428:8428"]
+    volumes:
+      - metrics:/storage
+      - ./scrape.yaml:/etc/scrape.yaml:ro
+
+  victorialogs:
+    <<: *common
+    image: victoriametrics/victoria-logs:v1.56.0
+    mem_limit: 400m
+    ports: ["${TS_IP}:9428:9428"]
+    command:
+      - -storageDataPath=/storage
+      - -retentionPeriod=30d
+      - -retention.maxDiskSpaceUsageBytes=10GiB
+    volumes:
+      - logs:/storage
+
+  # This machine itself, so its memory and disk are on the same dashboards.
+  node-exporter:
+    <<: *common
+    image: prom/node-exporter:v1.9.1
+    mem_limit: 64m
+    pid: host
+    command: ["--path.rootfs=/host", "--collector.systemd", "--collector.processes"]
+    volumes:
+      - /:/host:ro,rslave
+
+networks:
+  monitoring:
+  media:
+    external: true
+
+volumes:
+  grafana:
+  metrics:
+  logs:

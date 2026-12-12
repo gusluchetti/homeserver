@@ -1,0 +1,10 @@
+# What VictoriaMetrics pulls, every 30 seconds. The droplet is not here: it pushes its own
+# numbers (see /opt/monitoring there), so nothing on it has to listen for us.
+global:
+  scrape_interval: 30s
+
+scrape_configs:
+  - job_name: node
+    static_configs:
+      - targets: ["node-exporter:9100"]
+        labels: { host: hammerhead }

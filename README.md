@@ -1,8 +1,8 @@
 # home server
 
-Docker Compose stacks for my home server. There are two: a media stack built around Jellyfin and the
-*arr apps, and an [ArchiSteamFarm](https://github.com/JustArchiNET/ArchiSteamFarm)
-instance for Steam card idling.
+Docker Compose stacks for my home server. Three of them: a media stack built around Jellyfin and the
+*arr apps, an [ArchiSteamFarm](https://github.com/JustArchiNET/ArchiSteamFarm)
+instance for Steam card idling, and monitoring for the machines on my tailnet.
 
 ## layout
 
@@ -10,6 +10,7 @@ instance for Steam card idling.
 | --- | --- |
 | `media-stack/` | the services in `compose.yaml`, plus three small apps of my own: `media-mcp`, an MCP server that lets an AI assistant find, request and pick releases; `homestats`, which collects metrics and sends a weekly email and alerts; and `digest`, a twice-weekly email of headlines from Miniflux |
 | `asf/` | ArchiSteamFarm |
+| `monitoring/` | Grafana, VictoriaMetrics and VictoriaLogs; its own Compose project, reached through the media stack's Caddy |
 | `sites/` | Caddy site files of other projects on the machine, one each, imported by the media stack's Caddy |
 
 ## running
@@ -21,6 +22,7 @@ to `asf/config/` and see the
 ```bash
 cd media-stack && docker compose up -d
 docker compose -f asf/docker-compose.yaml up -d
+docker compose -f monitoring/compose.yaml up -d
 ```
 
 `DATA_ROOT` has to be one filesystem: media and torrents share it, so imports are hardlinks and take no

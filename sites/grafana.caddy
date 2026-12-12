@@ -1,0 +1,5 @@
+# Grafana, from the monitoring project. The container joins the media network as "grafana".
+grafana.{$HOME_DOMAIN} {
+	import secure
+	reverse_proxy grafana:3000
+}
