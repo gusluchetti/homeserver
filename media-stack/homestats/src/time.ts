@@ -87,12 +87,6 @@ export function dayRange(tz: string, from: string, to = from): { start: number; 
   return { start, end };
 }
 
-/** The previous full Monday..Sunday week relative to a timestamp, as local days. */
-export function previousWeek(tz: string, tsSec: number): { from: string; to: string } {
-  const thisMonday = addDays(dayKey(tz, tsSec), -(localParts(tz, tsSec).weekday - 1));
-  return { from: addDays(thisMonday, -7), to: addDays(thisMonday, -1) };
-}
-
 export function fmtLocal(tz: string, tsSec: number, withDate = true): string {
   const p = localParts(tz, tsSec);
   const hm = `${pad2(p.h)}:${pad2(p.min)}`;

@@ -4,7 +4,7 @@
 # that were running at cutover (config DBs migrate forward only); bump them one at a time.
 # One /data mount for qBittorrent, Sonarr, Radarr and Lidarr so imports are hardlinks.
 # Every service has a memory limit, a few times what it normally uses: one that leaks is killed and restarted
-# alone instead of filling the machine, and homestats mails when that happens.
+# alone instead of filling the machine, and homestats records it.
 
 name: media
 
@@ -15,7 +15,7 @@ x-common: &common
     driver: json-file
     options: { max-size: "10m", max-file: "3" }
 
-# Health checks: Docker marks a container unhealthy after 3 failed probes; homestats reports and alerts on it.
+# Health checks: Docker marks a container unhealthy after 3 failed probes; homestats records it as an incident.
 x-hc: &hc
   interval: 60s
   timeout: 10s
@@ -268,7 +268,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     # Remotely managed tunnel "media": its only route is the MCP_PUBLIC_URL host -> http://media-mcp:8787.
 
-  # ── Stats, weekly email, alerts ───────────────────────────────────────────
+  # ── Stats ────────────────────────────────────────────────────────────────
   socket-proxy:
     <<: *common
     mem_limit: 128m
@@ -289,7 +289,7 @@ services:
     mem_limit: 384m
     container_name: homestats
     build: ./homestats
-    image: homestats:0.1.9
+    image: homestats:0.2.0
     user: "${PUID}:${PGID}"
     networks: [media, dockerapi]
     dns: [1.1.1.1, 1.0.0.1]
@@ -307,91 +307,17 @@ services:
       SONARR_API_KEY: ${SONARR_API_KEY}
       RADARR_URL: http://radarr:7878
       RADARR_API_KEY: ${RADARR_API_KEY}
-      RESEND_API_KEY: ${RESEND_API_KEY}
-      REPORT_FROM: ${REPORT_FROM}
-      REPORT_TO: ${REPORT_TO}
-      REPORT_WEEKDAY: "1"               # Monday
-      REPORT_HOUR: "8"
-      ALERT_DOWN_MINUTES: "10"
-      ALERT_DISK_FREE_PCT: "10"
-      ALERT_MEM_FREE_PCT: "10"          # mail when less than this share of memory is still available
+      INCIDENT_DISK_FREE_PCT: "10"      # an incident is recorded when less than this share is free
+      INCIDENT_MEM_FREE_PCT: "10"
     volumes:
       - ${APPDATA}/homestats:/state     # SQLite: samples, rollups, events
       - ${DATA_ROOT}:/data:ro           # disk usage + folder sizes
-      - ${SHARE_ROOT}:/share:ro         # file share usage for the weekly report
     depends_on: [socket-proxy]
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     # No published port: media-mcp reads stats over the media network (bearer token).
-
-  # ── RSS reader and digest email ──────────────────────────────────────────
-  miniflux-db:
-    <<: *common
-    mem_limit: 256m
-    container_name: miniflux-db
-    image: postgres:19.0-alpine
-    environment:
-      POSTGRES_USER: miniflux
-      POSTGRES_PASSWORD: ${MINIFLUX_DB_PASSWORD}
-      POSTGRES_DB: miniflux
-    volumes:
-      - miniflux_db:/var/lib/postgresql   # Docker volume: Postgres manages its own file ownership
-    healthcheck: { <<: *hc, start_period: 30s, test: ["CMD", "pg_isready", "-U", "miniflux"] }
-
-  miniflux:
-    <<: *common
-    mem_limit: 192m
-    container_name: miniflux
-    image: miniflux/miniflux:2.3.6
-    dns: [1.1.1.1, 1.0.0.1]           # the default DNS blocks some feeds (hltv.org)
-    environment:
-      TZ: ${TZ}
-      DATABASE_URL: postgres://miniflux:${MINIFLUX_DB_PASSWORD}@miniflux-db/miniflux?sslmode=disable
-      RUN_MIGRATIONS: "1"
-      CREATE_ADMIN: "1"
-      ADMIN_USERNAME: ${ADMIN_USER:-admin}     # only used when the account is first created
-      ADMIN_PASSWORD: ${MINIFLUX_ADMIN_PASSWORD}
-      BASE_URL: https://rss.${HOME_DOMAIN}
-      POLLING_FREQUENCY: "30"           # minutes between checks of each feed
-      CLEANUP_ARCHIVE_UNREAD_DAYS: "7"  # unread entries older than a week are archived
-    ports:
-      - ${BIND_ADDR}:8085:8080
-    healthcheck: { <<: *hc, start_period: 30s, test: ["CMD", "/usr/bin/miniflux", "-healthcheck", "auto"] }
-    depends_on: [miniflux-db]
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-
-  # Tuesday and Thursday email: headlines and links from Miniflux since the last digest.
-  digest:
-    <<: *common
-    mem_limit: 192m
-    container_name: digest
-    build: ./digest
-    image: digest:0.1.4
-    dns: [1.1.1.1, 1.0.0.1]           # the default DNS blocks some feeds (hltv.org)
-    user: "${PUID}:${PGID}"
-    environment:
-      TZ: ${TZ}
-      STATE_DIR: /state
-      MINIFLUX_URL: http://miniflux:8080
-      MINIFLUX_API_KEY: ${MINIFLUX_API_KEY}
-      MINIFLUX_PUBLIC_URL: https://rss.${HOME_DOMAIN}
-      RESEND_API_KEY: ${RESEND_API_KEY}
-      DIGEST_FROM: ${REPORT_FROM}
-      DIGEST_TO: ${REPORT_TO}
-      DIGEST_DAYS: ${DIGEST_DAYS:-2,4}        # ISO weekdays: 1 = Monday
-      DIGEST_HOUR: ${DIGEST_HOUR:-8}
-      DIGEST_SECTIONS: ${DIGEST_SECTIONS:-}   # category order and limits, see .env.example
-    volumes:
-      - ${APPDATA}/digest:/state        # when the last digest went out
-    depends_on: [miniflux]
-    read_only: true
-    tmpfs: [/tmp]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
 
   # ── File shares and books ────────────────────────────────────────────────
   # SMB on the Tailscale IP only (tailnet devices: Windows "map network drive", iPhone Files app).
@@ -434,7 +360,6 @@ services:
 volumes:
   caddy_data:
   caddy_config:
-  miniflux_db:
 
 networks:
   media:

@@ -3,8 +3,23 @@
  * each folder counts unique inodes, and `torrents-only` counts torrent files with no other link
  * (not imported, or the library copy was deleted): space that seeding alone is using.
  */
+import type { Stats } from "node:fs";
+import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { walk } from "./files.js";
+
+const orNull = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
+
+/** Walks files only (no symlinks). Unreadable folders are skipped. */
+async function walk(root: string, onFile: (st: Stats) => void): Promise<void> {
+  for (const e of (await orNull(readdir(root, { withFileTypes: true }))) ?? []) {
+    if (!e.isDirectory() && !e.isFile()) continue;
+    const p = join(root, e.name);
+    const st = await orNull(lstat(p));
+    if (!st) continue; // vanished mid-walk
+    if (e.isDirectory()) await walk(p, onFile);
+    else onFile(st);
+  }
+}
 
 export interface DirSize {
   name: string;
@@ -26,7 +41,7 @@ export async function dirSizes(dataDir: string): Promise<DirSize[]> {
   for (const [name, rel] of DIRS) {
     const seen = new Set<number>();
     const acc = { bytes: 0, files: 0 };
-    await walk(join(dataDir, rel), null, (_path, st) => {
+    await walk(join(dataDir, rel), (st) => {
       if (seen.has(st.ino)) return;
       seen.add(st.ino);
       acc.bytes += st.size;

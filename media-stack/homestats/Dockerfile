@@ -1,4 +1,4 @@
-# homestats: metrics collector, weekly email report, alerts, internal stats API. No runtime dependencies.
+# homestats: metrics collector and internal stats API. No runtime dependencies.
 FROM oven/bun:1.4.5-slim
 WORKDIR /app
 ENV NODE_ENV=production STATE_DIR=/state PORT=8790

@@ -1,7 +1,6 @@
 import { Monitor } from "./collector.js";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db.js";
-import { resendMailer } from "./mail.js";
 import { createHandler } from "./server.js";
 import { liveSources } from "./sources.js";
 import { nowSec } from "./time.js";
@@ -11,12 +10,8 @@ const db = openDb(`${config.stateDir}/homestats.db`);
 const monitor = new Monitor({
   db,
   sources: liveSources(config),
-  mail: resendMailer(config.mail),
-  timezone: config.timezone,
-  downMinutes: config.alerts.downMinutes,
-  diskFreePct: config.alerts.diskFreePct,
-  memFreePct: config.alerts.memFreePct,
-  weekly: config.weekly,
+  diskFreePct: config.incidents.diskFreePct,
+  memFreePct: config.incidents.memFreePct,
 });
 
 let running = false;
@@ -40,4 +35,4 @@ setTimeout(() => {
 void tick();
 
 Bun.serve({ port: config.port, hostname: "0.0.0.0", fetch: createHandler(db, config.timezone, config.apiToken) });
-console.log(`homestats listening on :${config.port}; weekly report weekday ${config.weekly.weekday} ${config.weekly.hour}:00 ${config.timezone}`);
+console.log(`homestats listening on :${config.port}`);

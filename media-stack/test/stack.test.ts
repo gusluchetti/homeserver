@@ -51,8 +51,8 @@ const LAN = example.BIND_ADDR ?? "";
 const TAILNET = example.TS_IP ?? "";
 const DATA = example.DATA_ROOT ?? "";
 const ID = `${example.PUID}:${example.PGID}`;
-/** The three apps built from this repo. */
-const OWN = ["media-mcp", "homestats", "digest"];
+/** The two apps built from this repo. */
+const OWN = ["media-mcp", "homestats"];
 /** Names of the services that break `rule`, for a readable failure. */
 const failing = (rule: (name: string, s: Service) => boolean): string[] => services.filter(([name, s]) => !rule(name, s)).map(([name]) => name);
 
@@ -90,7 +90,7 @@ describe("compose.yaml", () => {
   });
 
   test("services reached only from inside the stack publish no port", () => {
-    for (const name of ["media-mcp", "homestats", "socket-proxy", "miniflux-db", "cloudflared"]) expect(stack.services[name]?.ports ?? []).toEqual([]);
+    for (const name of ["media-mcp", "homestats", "socket-proxy", "cloudflared"]) expect(stack.services[name]?.ports ?? []).toEqual([]);
   });
 
   test("services run as PUID:PGID unless listed here with a reason", () => {
@@ -100,8 +100,6 @@ describe("compose.yaml", () => {
       "caddy", // all capabilities dropped except NET_BIND_SERVICE
       "cloudflared", // image runs as nonroot, all capabilities dropped
       "socket-proxy", // needs the Docker socket; read-only and on its own internal network
-      "miniflux", // image runs as nobody
-      "miniflux-db", // Postgres owns its volume
       "samba", // smbd maps the share to SMB_USER with UID_<user>=PUID
     ]);
     const asUser = (s: Service): boolean => s.user === ID || (s.environment?.PUID === example.PUID && s.environment.PGID === example.PGID);
@@ -109,8 +107,8 @@ describe("compose.yaml", () => {
   });
 
   test("services drop all capabilities and cannot gain new ones, unless listed here", () => {
-    // Images that start as root to set themselves up (linuxserver s6, Postgres, smbd), plus the ones not yet tried without capabilities.
-    const exempt = new Set(["jellyfin", "qbittorrent", "prowlarr", "sonarr", "radarr", "lidarr", "bazarr", "slskd", "soularr", "recyclarr", "socket-proxy", "miniflux-db", "samba", "kavita"]);
+    // Images that start as root to set themselves up (linuxserver s6, smbd), plus the ones not yet tried without capabilities.
+    const exempt = new Set(["jellyfin", "qbittorrent", "prowlarr", "sonarr", "radarr", "lidarr", "bazarr", "slskd", "soularr", "recyclarr", "socket-proxy", "samba", "kavita"]);
     expect(failing((name, s) => (s.cap_drop?.includes("ALL") === true && s.security_opt?.includes("no-new-privileges:true") === true) || exempt.has(name))).toEqual([]);
   });
 
@@ -162,18 +160,5 @@ describe("setup scripts", () => {
     const p = Bun.spawnSync(["python3", "-I", `${ROOT}test/check_scripts.py`, `${ROOT}.env.example`, ...scripts.map((f) => `${ROOT}scripts/${f}`)]);
     expect(p.stderr.toString()).toBe("");
     expect(JSON.parse(p.stdout.toString())).toEqual([]);
-  });
-});
-
-describe("config/miniflux/feeds.txt", () => {
-  test("every line is `category | name | url`, with an optional keep: or block: filter", () => {
-    const lines = read("config/miniflux/feeds.txt").split("\n").filter((l) => l.trim() && !l.startsWith("#"));
-    const bad = lines.filter((l) => {
-      // The filter is everything after the third "|": it is a regex and may contain "|" itself.
-      const [category, name, url, ...rest] = l.split("|").map((f) => f.trim());
-      const filter = rest.length ? rest.join("|") : undefined;
-      return !category || !name || !/^https?:\/\/\S+$/.test(url ?? "") || (filter !== undefined && !/^(keep|block):\S/.test(filter));
-    });
-    expect(bad).toEqual([]);
   });
 });
