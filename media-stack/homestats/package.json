@@ -1,11 +1,10 @@
 {
   "name": "homestats",
-  "version": "0.1.9",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "start": "bun run src/index.ts",
-    "report": "bun run src/cli.ts",
     "test": "bun test",
     "typecheck": "bunx tsc --noEmit"
   },

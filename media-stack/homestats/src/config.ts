@@ -8,18 +8,14 @@ export interface Config {
   dockerUrl: string;
   composeProject: string;
   dataDir: string;
-  /** The file share, mounted read-only; missing means no share section in the report. */
-  shareDir: string;
   jellyfin: { url: string; apiKey: string };
   sonarr: { url: string; apiKey: string };
   radarr: { url: string; apiKey: string };
-  mail: { apiKey: string; from: string; to: string };
-  /** Weekly report: ISO weekday (1 = Monday) and local hour. */
-  weekly: { weekday: number; hour: number };
-  alerts: { downMinutes: number; diskFreePct: number; memFreePct: number };
+  /** Free share below which a "disk almost full" / "memory almost full" incident is recorded. */
+  incidents: { diskFreePct: number; memFreePct: number };
 }
 
-const REQUIRED = ["HOMESTATS_TOKEN", "JELLYFIN_URL", "JELLYFIN_API_KEY", "SONARR_URL", "SONARR_API_KEY", "RADARR_URL", "RADARR_API_KEY", "RESEND_API_KEY", "REPORT_FROM", "REPORT_TO"] as const;
+const REQUIRED = ["HOMESTATS_TOKEN", "JELLYFIN_URL", "JELLYFIN_API_KEY", "SONARR_URL", "SONARR_API_KEY", "RADARR_URL", "RADARR_API_KEY"] as const;
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   const get = (k: (typeof REQUIRED)[number]) => env[k]?.trim() ?? "";
@@ -39,16 +35,12 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     dockerUrl: env.DOCKER_URL ?? "http://socket-proxy:2375",
     composeProject: env.COMPOSE_PROJECT ?? "media",
     dataDir: env.DATA_DIR ?? "/data",
-    shareDir: env.SHARE_DIR ?? "/share",
     jellyfin: { url: get("JELLYFIN_URL"), apiKey: get("JELLYFIN_API_KEY") },
     sonarr: { url: get("SONARR_URL"), apiKey: get("SONARR_API_KEY") },
     radarr: { url: get("RADARR_URL"), apiKey: get("RADARR_API_KEY") },
-    mail: { apiKey: get("RESEND_API_KEY"), from: get("REPORT_FROM"), to: get("REPORT_TO") },
-    weekly: { weekday: int("REPORT_WEEKDAY", 1, 1, 7), hour: int("REPORT_HOUR", 8, 0, 23) },
-    alerts: {
-      downMinutes: int("ALERT_DOWN_MINUTES", 10, 1, 1440),
-      diskFreePct: int("ALERT_DISK_FREE_PCT", 10, 1, 50),
-      memFreePct: int("ALERT_MEM_FREE_PCT", 10, 1, 50),
+    incidents: {
+      diskFreePct: int("INCIDENT_DISK_FREE_PCT", 10, 1, 50),
+      memFreePct: int("INCIDENT_MEM_FREE_PCT", 10, 1, 50),
     },
   };
 }

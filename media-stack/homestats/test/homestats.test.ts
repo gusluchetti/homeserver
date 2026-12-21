@@ -4,14 +4,12 @@ import { rmSync } from "node:fs";
 import { DockerCollector, isUp, parseHealth, type ContainerSample } from "../src/collect/docker.js";
 import { cpuPercent, parseMeminfo, parseNvidiaSmi, parseProcStat, type HostSample } from "../src/collect/host.js";
 import { MediaCollector, parseSessions, type Play } from "../src/collect/media.js";
-import { books, shareUsage } from "../src/collect/files.js";
 import { Monitor, type Sources } from "../src/collector.js";
 import { openDb } from "../src/db.js";
-import type { Mail } from "../src/mail.js";
-import { renderHtml, renderText } from "../src/render.js";
+import { renderText } from "../src/render.js";
 import { buildReport } from "../src/report.js";
 import { createHandler } from "../src/server.js";
-import { dayRange, localToUtc, previousWeek } from "../src/time.js";
+import { dayRange, localToUtc } from "../src/time.js";
 
 const TZ = "America/Sao_Paulo";
 
@@ -21,12 +19,6 @@ describe("time", () => {
     expect(new Date(start * 1000).toISOString()).toBe("2026-12-01T03:00:00.000Z");
     expect(end - start).toBe(86400);
     expect(localToUtc(TZ, { y: 2026, m: 12, d: 7 }, 8)).toBe(Date.parse("2026-12-07T11:00:00Z") / 1000);
-  });
-  test("previous week is Monday..Sunday", () => {
-    // Wednesday 2026-12-02
-    expect(previousWeek(TZ, Date.parse("2026-12-02T15:00:00Z") / 1000)).toEqual({ from: "2026-11-23", to: "2026-11-29" });
-    // Monday 2026-12-07 09:00 local
-    expect(previousWeek(TZ, Date.parse("2026-12-07T12:00:00Z") / 1000)).toEqual({ from: "2026-11-30", to: "2026-12-06" });
   });
   test("rejects bad dates", () => {
     expect(() => dayRange(TZ, "2026-02-30")).toThrow("invalid date");
@@ -137,7 +129,6 @@ const ctr = (name: string, up = true, over: Partial<ContainerSample> = {}): Cont
 
 function harness() {
   const db = openDb(":memory:");
-  const sent: Mail[] = [];
   const state = { host: host(), containers: [ctr("jellyfin"), ctr("sonarr"), ctr("qbittorrent", true, { rx: 100e6 })], plays: [] as Play[] };
   const sources: Sources = {
     host: () => state.host,
@@ -149,145 +140,74 @@ function harness() {
     ],
     requests: async () => [{ id: 1, ts: Date.parse("2026-12-01T19:00:00Z") / 1000, kind: "movie", title: "Perfect Days", status: "completed" }],
     dirSizes: async () => [{ name: "tv", bytes: 100e9, files: 10 }],
-    files: async () => ({ books: { total: 3, added: ["Dune"] }, share: { gb: 12.5, folders: [{ name: "data", gb: 12 }, { name: "appdata", gb: 0.5 }] } }),
   };
-  const m = new Monitor({ db, sources, mail: async (x) => void sent.push(x), timezone: TZ, downMinutes: 10, diskFreePct: 10, memFreePct: 10, weekly: { weekday: 1, hour: 8 }, log: () => {} });
-  return { db, sent, state, m, sources };
+  const m = new Monitor({ db, sources, diskFreePct: 10, memFreePct: 10, log: () => {} });
+  return { db, state, m, sources };
 }
 
 const T0 = Date.parse("2026-12-01T12:00:00Z") / 1000; // Tuesday 09:00 local
 
 describe("monitor", () => {
-  test("service down: one alert after 10 minutes, one recovery", async () => {
-    const { m, sent, state } = harness();
+  const events = (db: ReturnType<typeof openDb>, kind: string) => db.query("SELECT subject, end_ts, detail FROM events WHERE kind = ? ORDER BY id").all(kind) as { subject: string; end_ts: number | null; detail: string | null }[];
+
+  test("service down opens an incident and recovery closes it", async () => {
+    const { m, state, db } = harness();
     await m.tick(T0);
     state.containers = [ctr("jellyfin", false), ctr("sonarr"), ctr("qbittorrent")];
     for (let i = 1; i <= 15; i++) await m.tick(T0 + i * 60);
-    expect(sent.map((s) => s.subject)).toEqual(["[homeserver] jellyfin is down"]);
+    expect(events(db, "service_down")).toMatchObject([{ subject: "jellyfin", end_ts: null }]);
     state.containers = [ctr("jellyfin"), ctr("sonarr"), ctr("qbittorrent")];
     await m.tick(T0 + 16 * 60);
-    expect(sent.map((s) => s.subject)).toEqual(["[homeserver] jellyfin is down", "[homeserver] jellyfin recovered"]);
+    expect(events(db, "service_down")).toMatchObject([{ subject: "jellyfin", end_ts: T0 + 16 * 60 }]);
   });
 
-  test("short blip is recorded but not emailed", async () => {
-    const { m, sent, state, db } = harness();
-    await m.tick(T0);
-    state.containers = [ctr("jellyfin", false)];
-    await m.tick(T0 + 60);
-    state.containers = [ctr("jellyfin")];
-    await m.tick(T0 + 120);
-    expect(sent).toHaveLength(0);
-    expect(db.query("SELECT COUNT(*) AS n FROM events WHERE kind = 'service_down'").get()).toEqual({ n: 1 });
-  });
-
-  test("server offline gap and reboot are reported", async () => {
-    const { m, sent, state, db } = harness();
+  test("server offline gap and reboot are recorded", async () => {
+    const { m, state, db } = harness();
     await m.tick(T0);
     state.host = host({ bootTs: T0 + 1500 });
     await m.tick(T0 + 1800);
-    expect(sent[0]?.subject).toBe("[homeserver] Server was offline for 30 min");
-    expect(sent[0]?.text).toContain("server rebooted");
-    expect((db.query("SELECT COUNT(*) AS n FROM events WHERE kind = 'reboot'").get() as any).n).toBe(1);
+    expect(events(db, "host_down")).toMatchObject([{ subject: "server", end_ts: T0 + 1800, detail: "server rebooted" }]);
+    expect(events(db, "reboot")).toHaveLength(1);
   });
 
-  test("disk low and battery alerts", async () => {
-    const { m, sent, state } = harness();
+  test("disk low and battery incidents", async () => {
+    const { m, state, db } = harness();
     state.host = host({ diskUsed: 400e9, diskTotal: 428e9 });
     await m.tick(T0);
-    expect(sent[0]?.subject).toContain("Disk almost full");
+    expect(events(db, "disk_low")).toMatchObject([{ end_ts: null }]);
     state.host = host({ onAc: 0 });
     await m.tick(T0 + 60);
-    expect(sent.at(-1)?.subject).toBe("[homeserver] Disk space OK again: 35.7% free");
-    await m.tick(T0 + 120);
-    await m.tick(T0 + 180);
-    expect(sent.at(-1)?.subject).toContain("running on battery");
+    expect(events(db, "disk_low")).toMatchObject([{ end_ts: T0 + 60 }]);
+    expect(events(db, "on_battery")).toMatchObject([{ end_ts: null }]);
   });
 
-  test("memory almost full: alert after five minutes, recovery above the margin", async () => {
-    const { m, sent, state } = harness();
+  test("memory almost full: stays open inside the margin, closes above it", async () => {
+    const { m, state, db } = harness();
     state.host = host({ memUsed: 14.8e9 }); // 7.5 % available
-    for (let i = 0; i <= 4; i++) await m.tick(T0 + i * 60);
-    expect(sent).toHaveLength(0);
-    await m.tick(T0 + 5 * 60);
-    expect(sent[0]?.subject).toBe("[homeserver] Memory almost full: 7.5% available");
-    expect(sent[0]?.text).toMatch(/Using the most now: \w+ 477 MB/);
-    expect(sent[0]?.text).toContain("ps -eo rss,comm --sort=-rss");
+    await m.tick(T0);
+    expect(events(db, "mem_low")).toMatchObject([{ end_ts: null }]);
     state.host = host({ memUsed: 14.2e9 }); // 11.25 %: inside the 2-point margin, still open
-    await m.tick(T0 + 6 * 60);
-    expect(sent).toHaveLength(1);
+    await m.tick(T0 + 60);
+    expect(events(db, "mem_low")).toMatchObject([{ end_ts: null }]);
     state.host = host();
-    await m.tick(T0 + 7 * 60);
-    expect(sent.at(-1)?.subject).toBe("[homeserver] Memory OK again: 50.0% available");
+    await m.tick(T0 + 120);
+    expect(events(db, "mem_low")).toMatchObject([{ end_ts: T0 + 120 }]);
   });
 
-  test("a service that runs out of memory or crashes is mailed at once, hourly at most, and listed in the report", async () => {
-    const { m, sent, state, db } = harness();
+  test("a service that runs out of memory or crashes is recorded and listed in the report", async () => {
+    const { m, state, db } = harness();
     await m.tick(T0);
     state.containers = [ctr("jellyfin"), ctr("sonarr", true, { oomKills: 2 })];
     await m.tick(T0 + 60);
-    expect(sent[0]?.subject).toBe("[homeserver] sonarr ran out of memory");
-    expect(sent[0]?.text).toContain("killed 2 processes");
-    expect(sent[0]?.text).toContain("limit is 1024 MB");
-    expect(sent[0]?.text).toContain("Now: running (healthy), using 477 MB of 1024 MB.");
-    expect(sent[0]?.text).toContain("docker logs --tail 100 sonarr");
-    expect(sent[0]?.text).toContain("docker compose up -d sonarr");
+    expect(events(db, "oom_kill")[0]?.detail).toContain("killed 2 processes");
+    expect(events(db, "oom_kill")[0]?.detail).toContain("limit is 1024 MB");
     state.containers = [ctr("jellyfin"), ctr("sonarr", true, { oomKills: 1, restarts: 1 })];
     await m.tick(T0 + 120);
-    expect(sent.map((s) => s.subject)).toEqual(["[homeserver] sonarr ran out of memory", "[homeserver] sonarr crashed and was restarted"]);
-    expect(db.query("SELECT kind, alerted FROM events WHERE subject = 'sonarr' ORDER BY id").all()).toEqual([
-      { kind: "oom_kill", alerted: 1 },
-      { kind: "oom_kill", alerted: 0 }, // within the hour: recorded, not mailed again
-      { kind: "restart", alerted: 1 },
-    ]);
-    state.containers = [ctr("jellyfin"), ctr("sonarr")];
-    await m.tick(T0 + 180);
-    expect(sent).toHaveLength(2);
+    expect(db.query("SELECT kind FROM events WHERE subject = 'sonarr' ORDER BY id").all()).toEqual([{ kind: "oom_kill" }, { kind: "oom_kill" }, { kind: "restart" }]);
     const text = renderText(buildReport(db, { tz: TZ, from: "2026-12-01", to: "2026-12-01", now: T0 + 240 }));
     expect(text).toContain("sonarr out of memory: ");
     expect(text).toContain("sonarr crashed, restarted: ");
     expect(text).not.toContain("(0 min)");
-  });
-
-  test("weekly report goes out once, at Monday 08:00 local, not for the install week", async () => {
-    const { m, sent } = harness();
-    await m.tick(T0); // installed Tuesday: last week is skipped
-    expect(sent).toHaveLength(0);
-    const mon0759 = Date.parse("2026-12-07T10:59:00Z") / 1000;
-    await m.tick(mon0759);
-    expect(sent.filter((s) => s.subject.includes("Weekly"))).toHaveLength(0);
-    await m.tick(mon0759 + 60);
-    await m.tick(mon0759 + 120);
-    const weekly = sent.filter((s) => s.subject.includes("Weekly"));
-    expect(weekly).toHaveLength(1);
-    expect(weekly[0]?.subject).toBe("[homeserver] Weekly report 2026-11-30 to 2026-12-06");
-    expect(weekly[0]?.html).toContain("home server");
-  });
-
-  test("a weekly report that fails to send is retried hourly, not every minute", async () => {
-    const db = openDb(":memory:");
-    const base = harness();
-    let tries = 0;
-    let failing = true;
-    const sent: Mail[] = [];
-    const mail = async (x: Mail) => {
-      if (!x.subject.includes("Weekly")) return;
-      tries++;
-      if (failing) throw new Error("resend down");
-      sent.push(x);
-    };
-    const sources: Sources = { ...base.sources, files: async () => ({ books: { total: 0, added: [] }, share: { gb: 0, folders: [] } }) };
-    const m = new Monitor({ db, sources, mail, timezone: TZ, downMinutes: 10, diskFreePct: 10, memFreePct: 10, weekly: { weekday: 1, hour: 8 }, log: () => {} });
-    const sun = Date.parse("2026-12-06T15:00:00Z") / 1000;
-    for (let i = 0; i < 3; i++) await m.tick(sun + i * 60); // data in the week being reported
-    const mon0800 = Date.parse("2026-12-07T11:00:00Z") / 1000;
-    for (let i = 0; i < 30; i++) await m.tick(mon0800 + i * 60);
-    expect(tries).toBe(1);
-    failing = false;
-    await m.tick(mon0800 + 3600);
-    expect(tries).toBe(2);
-    expect(sent).toHaveLength(1);
-    await m.tick(mon0800 + 3660);
-    expect(tries).toBe(2);
   });
 
   test("a gap of up to three minutes still counts fully as uptime", async () => {
@@ -320,16 +240,6 @@ describe("report", () => {
     expect(r.library.requests[0]?.title).toBe("Perfect Days");
     expect(r.library.downloadedGb).toBeGreaterThan(1);
     expect(renderText(r)).toContain("2 h watched");
-  });
-
-  test("html escapes untrusted titles", async () => {
-    const { m, state, db } = harness();
-    state.plays = [{ user: "u", device: "d", client: "c", kind: "Movie", title: "<script>x</script>", series: null, itemId: "x", method: "direct", paused: false }];
-    await m.tick(T0);
-    await m.tick(T0 + 60);
-    const html = renderHtml(buildReport(db, { tz: TZ, from: "2026-12-01", to: "2026-12-01", now: T0 + 120 }));
-    expect(html).not.toContain("<script>");
-    expect(html).toContain("&lt;script&gt;");
   });
 });
 
@@ -387,63 +297,14 @@ describe("api", () => {
   });
 });
 
-describe("files", () => {
-  test("books added in range and share usage per folder", async () => {
-    const { mkdtempSync, mkdirSync, writeFileSync, linkSync, rmSync } = await import("node:fs");
-    const { join } = await import("node:path");
-    const root = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "homestats-"));
-    try {
-      mkdirSync(join(root, "data/media/books/Herbert"), { recursive: true });
-      mkdirSync(join(root, "data/torrents"), { recursive: true });
-      mkdirSync(join(root, "docs"));
-      writeFileSync(join(root, "data/media/books/Herbert/Dune.epub"), "x".repeat(10000));
-      writeFileSync(join(root, "data/media/books/cover.jpg"), "x");
-      linkSync(join(root, "data/media/books/Herbert/Dune.epub"), join(root, "data/torrents/Dune.epub"));
-      writeFileSync(join(root, "docs/a.txt"), "x".repeat(20000));
-      writeFileSync(join(root, "loose.txt"), "x");
-      const now = Date.now() / 1000;
-      const b = await books(join(root, "data/media/books"), now - 60, now + 60);
-      expect(b).toEqual({ total: 1, added: ["Dune"] });
-      expect((await books(join(root, "data/media/books"), now - 120, now - 60))?.added).toEqual([]);
-      expect(await books(join(root, "nope"), 0, now)).toBeNull();
-      const s = await shareUsage(root);
-      expect(s?.folders.map((f) => f.name).sort()).toEqual(["(files)", "data", "docs"]);
-      const blocks = (await import("node:fs")).statSync(join(root, "data/media/books/Herbert/Dune.epub")).blocks * 512;
-      const cover = (await import("node:fs")).statSync(join(root, "data/media/books/cover.jpg")).blocks * 512;
-      expect(s?.folders.find((f) => f.name === "data")?.gb).toBe(Math.round((blocks + cover) / 1e8) / 10);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  test("weekly email includes books and share", async () => {
-    const { m, sent } = harness();
-    await m.tick(T0);
-    await m.sendReport("2026-12-01", "2026-12-01", T0 + 120, "Test");
-    expect(sent[0]?.text).toContain("Books: 3 in Kavita, +1 this period: Dune");
-    expect(sent[0]?.text).toContain("Share: 12.5 GB (data 12 GB, appdata 0.5 GB)");
-    expect(sent[0]?.html).toContain("files");
-    expect(sent[0]?.html).toContain("data/");
-  });
-});
-
 describe("empty range", () => {
-  test("a week with no samples says so and is not emailed", async () => {
-    const { m, sent, db } = harness();
+  test("a week with no samples says so", async () => {
+    const { m, db } = harness();
     await m.tick(T0);
     const r = buildReport(db, { tz: TZ, from: "2026-11-23", to: "2026-11-29", now: T0 + 60 });
     expect(r.range.hasData).toBe(false);
     expect(r.range.coveredFrom).toBeNull();
     expect(renderText(r)).toContain("No data for these days");
-    expect(renderHtml(r)).not.toContain("n/a");
-    await m.sendReport("2026-11-23", "2026-11-29", T0 + 60, "Weekly");
-    expect(sent).toHaveLength(0);
-  });
-  test("range labels", async () => {
-    const { rangeLabel } = await import("../src/render.js");
-    expect(rangeLabel("2026-11-30", "2026-12-06")).toBe("30 Nov – 6 Dec 2026");
-    expect(rangeLabel("2026-12-07", "2026-12-13")).toBe("7–13 Dec 2026");
-    expect(rangeLabel("2026-12-02", "2026-12-02")).toBe("2 Dec 2026");
   });
 });
 
